@@ -40,21 +40,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
-          path: |
-            get-test-matrix/dist
-            get-update-versions/dist
-            setup-mod-gradle/resolve-java/dist
-            setup-mc-server/dist
-            run-mc-server/dist
-            setup-mc-client/dist
-            run-mc-client/dist
-            screenshot-mc-client/dist
-            setup-packwiz/dist
-            unpack-mrpack/dist
-            packwiz-update-pack/dist
-            check-fabric-conflicts/dist
-            packwiz-install-versions/dist
-            get-latest-mod-version/dist
+          path: "*/dist"
+          if-no-files-found: error
 
   test-version-actions:
     name: Version Actions
@@ -140,6 +127,55 @@ jobs:
         run: |
           test -n "${MOD_VERSION}"
           echo "${RELEASE_TYPE}" | grep -Eq '^(release|beta|alpha)$'
+
+      - name: Run get-latest-mod-version against Fabric API (loader filter, file URL)
+        id: latest-mod-version-loader
+        uses: ./get-latest-mod-version
+        with:
+          minecraft-version: "1.21.1"
+          mod-id: P7dR8mSH
+          loader: fabric
+
+      - name: Check get-latest-mod-version outputs (loader filter, file URL)
+        env:
+          FILE_URL: ${{ steps.latest-mod-version-loader.outputs.file-url }}
+        run: |
+          echo "${FILE_URL}" | grep -Eq '^https://cdn\.modrinth\.com/.+\.jar$'
+
+      - name: Prepare gradle.properties for update-gradle-properties
+        run: |
+          cat > update-test.properties <<'EOF'
+          minecraft_version=1.21.1
+          minecraft_version_range=[1.21.1,)
+          java_version=21
+          neo_form_version=1.21.1-1
+          neoforge_version=21.1.1
+          fabric_version=0.100.0+1.21.1
+          fabric_loader_version=0.15.0
+          modmenu_version=1.0.0
+          EOF
+
+      - name: Run update-gradle-properties
+        id: update-gradle-properties
+        uses: ./update-gradle-properties
+        with:
+          minecraft-version: "1.21.4"
+          gradle-properties: update-test.properties
+          mods: |
+            modmenu_version=modmenu
+
+      - name: Check update-gradle-properties outputs and file
+        env:
+          MINECRAFT_VERSION: ${{ steps.update-gradle-properties.outputs.minecraft-version }}
+          UPDATES: ${{ steps.update-gradle-properties.outputs.updates }}
+        run: |
+          test "${MINECRAFT_VERSION}" = "1.21.4"
+          echo "${UPDATES}" | jq -e 'length == 8'
+          echo "${UPDATES}" | jq -e 'any(.[]; .property == "modmenu_version" and .["release-type"] == "release")'
+          grep -qx 'minecraft_version=1.21.4' update-test.properties
+          grep -qx 'minecraft_version_range=\[1.21.4,)' update-test.properties
+          grep -Eqx 'fabric_version=.+\+1\.21\.4' update-test.properties
+          ! grep -qx 'modmenu_version=1.0.0' update-test.properties
 
       - name: Run get-update-versions against fixture (1.x scheme)
         id: update-versions

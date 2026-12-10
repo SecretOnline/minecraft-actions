@@ -16,7 +16,15 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
-## v2.2.2 - 2026-12-10
+## v2.3.0 - 2026-12-10
+
+### Added
+
+- `update-gradle-properties` action:
+  - Resolves the latest Minecraft toolchain versions plus any extra Modrinth mods and writes them into gradle.properties.
+- New `loader` input and `file-url` output for the `get-latest-mod-version` action.
+- Reusable workflows for mod projects, called via `SecretOnline/minecraft-actions/.github/workflows/<name>.yml`:
+  - `mod-build.yml`, `mod-release.yml`, `mod-update-minecraft.yml`, `mod-update-loom-gradle.yml`, `shared-update-node.yml` and `shared-zizmor.yml`.
 
 ### Fixed
 

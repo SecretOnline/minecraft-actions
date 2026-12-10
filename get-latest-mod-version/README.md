@@ -25,6 +25,7 @@ jobs:
 | `minecraft-version` | Yes | | Minecraft version to find a matching mod version for. |
 | `mod-id` | Yes | | Modrinth project ID or slug of the mod. |
 | `allow-pre-release` | No | `false` | Whether to allow pre-release (beta or alpha) mod versions. |
+| `loader` | No | | Only consider versions supporting this mod loader (e.g. `fabric`). |
 
 ## Outputs
 
@@ -32,3 +33,4 @@ jobs:
 | --- | --- |
 | `mod-version` | The version number of the latest matching mod version. |
 | `release-type` | The release type of the latest matching mod version (`release`, `beta`, or `alpha`). |
+| `file-url` | Download URL of the latest matching version's primary file. |

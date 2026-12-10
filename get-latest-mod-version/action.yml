@@ -15,12 +15,22 @@ inputs:
     description: Whether to allow pre-release (beta or alpha) mod versions.
     required: false
     default: "false"
+  loader:
+    description: >-
+      Only consider versions that support this mod loader (e.g. "fabric" or "neoforge").
+      If not set, versions for any loader are considered.
+    required: false
+    default: ""
 
 outputs:
   mod-version:
     description: The version number of the latest matching mod version.
   release-type:
     description: The release type of the latest matching mod version ("release", "beta", or "alpha").
+  file-url:
+    description: >-
+      Download URL of the latest matching version's primary file, falling back to its first
+      file if none is marked primary.
 
 runs:
   using: node24

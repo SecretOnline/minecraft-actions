@@ -103,6 +103,14 @@ jobs:
             fi
           done
 
+          mapfile -t workflow_files < <(
+            git ls-tree --name-only "$source_sha" .github/workflows/ \
+              | grep -E '^\.github/workflows/(mod|shared)-[^/]+\.yml$'
+          )
+          if [ "${#workflow_files[@]}" -gt 0 ]; then
+            git restore --source="$source_sha" -- "${workflow_files[@]}"
+          fi
+
           git add .
           git commit -m "Release v$VERSION"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -112,7 +120,7 @@ jobs:
         if: ${{ !inputs.dry-run }}
         env:
           SHA: ${{ steps.release-commit.outputs.sha }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           full="v$VERSION"
           minor="v$(echo "$VERSION" | cut -d. -f1-2)"
