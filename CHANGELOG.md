@@ -16,6 +16,12 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.2.2 - 2026-12-10
+
+### Fixed
+
+- `run-mc-client` now passes `-Drenderpearl.vulkan.allowcpudevice=true` so Minecraft 26.4+ accepts Mesa's software Vulkan device (llvmpipe) under Xvfb instead of failing with "No Vulkan capable devices".
+
 ## v2.2.1 - 2026-10-09
 
 ### Fixed

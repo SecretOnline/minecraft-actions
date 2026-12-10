@@ -114,7 +114,9 @@ async function start(): Promise<void> {
   const extraJavaArgs = javaArgs.split(/\s+/).filter(Boolean);
   const logArg = config.logConfigArgument ? [substituteTemplate(config.logConfigArgument, variables)] : [];
 
-  const args = [...jvmArgs, ...extraJavaArgs, ...logArg, config.mainClass, ...gameArgs];
+  // Xvfb only offers Mesa's llvmpipe, which RenderPearl's Vulkan backend skips as a CPU device unless this is set.
+  const softwareRenderingArgs = ["-Drenderpearl.vulkan.allowcpudevice=true"];
+  const args = [...jvmArgs, ...softwareRenderingArgs, ...extraJavaArgs, ...logArg, config.mainClass, ...gameArgs];
 
   // Pick the display number and Xauthority path ourselves, rather than leaving xvfb-run's
   // -a/--auto-servernum to choose (and hide) them, so they can be handed to a later step
