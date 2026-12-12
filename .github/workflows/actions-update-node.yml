@@ -1,4 +1,4 @@
-name: Update Node version
+name: Update Node version [minecraft-actions]
 
 on:
   schedule:

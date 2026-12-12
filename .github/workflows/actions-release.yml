@@ -1,4 +1,4 @@
-name: Release
+name: Release [minecraft-actions]
 run-name: Release (${{ inputs.version }}${{ inputs.dry-run && ', dry run' || '' }})
 
 on:

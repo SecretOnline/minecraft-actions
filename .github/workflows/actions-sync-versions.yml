@@ -1,4 +1,4 @@
-name: Sync GitHub Actions versions
+name: Sync GitHub Actions versions [minecraft-actions]
 
 on:
   pull_request:
