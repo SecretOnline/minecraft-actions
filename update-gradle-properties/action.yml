@@ -1,0 +1,47 @@
+name: Update gradle.properties
+description: >-
+  Resolves the latest Minecraft toolchain versions (the same lookups as get-update-versions)
+  plus the latest Modrinth version of any extra mods, and writes them into a gradle.properties
+  file. Only keys that already exist in the file are replaced - nothing is appended - and a
+  warning is emitted for each expected key that is missing. Emits no markdown; PR body
+  rendering is the caller's responsibility.
+
+inputs:
+  minecraft-version:
+    description: >-
+      Minecraft version to update to. If not supplied, falls back to the latest release from
+      the Mojang version manifest.
+    required: false
+  gradle-properties:
+    description: Path to the gradle.properties file to update in place.
+    required: false
+    default: gradle.properties
+  mods:
+    description: >-
+      Extra mods to update, one per line as `property=modrinth-id`, e.g.
+      `modmenu_version=modmenu`. The latest Modrinth version of each mod for the resolved
+      Minecraft version is written to the given property. Blank lines and lines starting with
+      `#` are ignored. Fails if any mod has no version for the resolved Minecraft version.
+    required: false
+    default: ""
+  allow-pre-release:
+    description: >-
+      Whether to allow pre-release (beta or alpha) versions when resolving `mods`. Applies to
+      every mod in the list.
+    required: false
+    default: "false"
+
+outputs:
+  minecraft-version:
+    description: The resolved Minecraft version.
+  java-version:
+    description: Java major version required for the resolved Minecraft version.
+  updates:
+    description: >-
+      JSON array of the properties that were written, each with `name`, `property` and
+      `version` fields. Mod entries also have a `release-type` field ("release", "beta" or
+      "alpha"). Properties missing from the file are not included.
+
+runs:
+  using: node24
+  main: dist/index.js
