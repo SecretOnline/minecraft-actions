@@ -105,7 +105,8 @@ jobs:
 
           mapfile -t workflow_files < <(
             git ls-tree --name-only "$source_sha" .github/workflows/ \
-              | grep -E '^\.github/workflows/(mod|shared)-[^/]+\.yml$'
+              | grep -E '^\.github/workflows/[^/]+\.yml$' \
+              | grep -vE '^\.github/workflows/actions-'
           )
           if [ "${#workflow_files[@]}" -gt 0 ]; then
             git restore --source="$source_sha" -- "${workflow_files[@]}"

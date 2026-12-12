@@ -16,6 +16,12 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.5.1 - 2026-12-13
+
+### Fixed
+
+- Missing actions in release process
+
 ## v2.5.0 - 2026-12-13
 
 ### Changed
