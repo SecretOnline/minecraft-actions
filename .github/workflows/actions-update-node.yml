@@ -1,0 +1,26 @@
+name: Update Node version
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      node-major-version:
+        description: >-
+          Major Node.js version to move to, e.g. `26`. Leave empty to stay on the current
+          major, since runners only accept specific `using: nodeNN` values.
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  update-node:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: $/.github/workflows/update-node.yml
+    with:
+      node-major-version: ${{ inputs.node-major-version }}
+      keep-major-version: true
+      update-workflow-usings: true

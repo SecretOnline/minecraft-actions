@@ -16,6 +16,15 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+### Changed
+
+- Renamed reusable workflows:
+  - `shared-update-node.yml` → `update-node.yml`
+  - `shared-zizmor.yml` → `workflow-lint.yml`
+- Renamed `update-node.yml` inputs:
+  - `lock-major` → `keep-major-version`
+  - `node-actions` → `update-workflow-usings`
+
 ## v2.4.0 - 2026-12-12
 
 ### Removed

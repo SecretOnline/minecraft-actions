@@ -1,13 +1,16 @@
-name: Zizmor
+name: Workflow lint
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_call:
 
 permissions: {}
 
 jobs:
-  zizmor:
-    name: Static analysis
+  workflow-lint:
+    name: Workflow lint
     runs-on: ubuntu-latest
     permissions:
       security-events: write
