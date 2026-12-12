@@ -14,7 +14,6 @@ This repo also contains some re-usable workflows for common operations.
 | `mod-build.yml` | Build, optional datagen check (`datagen: true`), optional Fabric client game tests (`gametest: true`), and a live client/server test across the `get-test-matrix` versions. |
 | `mod-release.yml` | Publish with `./gradlew publishMods`, using release notes from `CHANGELOG.md`. |
 | `mod-update-minecraft.yml` | Open a PR updating gradle.properties to a new Minecraft version (see `update-gradle-properties`). |
-| `mod-update-loom-gradle.yml` | Open a PR updating Loom, ModDevGradle and the Gradle wrapper. |
 | `shared-update-node.yml` | Open a PR updating `.node-version` (and `@types/node` when there's a `tsconfig.json`). |
 | `shared-zizmor.yml` | Run zizmor static analysis. |
 

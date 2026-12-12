@@ -16,6 +16,12 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.4.0 - 2026-12-12
+
+### Removed
+
+- `mod-update-loom-gradle.yml` reusable workflow.
+
 ## v2.3.0 - 2026-12-10
 
 ### Added
