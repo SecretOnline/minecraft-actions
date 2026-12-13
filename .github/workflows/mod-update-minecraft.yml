@@ -1,0 +1,109 @@
+name: Mod update Minecraft version
+
+on:
+  workflow_call:
+    inputs:
+      minecraft-version:
+        description: Minecraft version to update to. Defaults to the latest release.
+        required: false
+        type: string
+        default: ""
+      branch-only:
+        description: Push an auto-update branch without opening a PR.
+        required: false
+        type: boolean
+        default: false
+      mods:
+        description: >-
+          Extra mods to update, one per line as `property=modrinth-id` (see the
+          update-gradle-properties action).
+        required: false
+        type: string
+        default: ""
+      allow-pre-release:
+        description: Allow beta/alpha versions when resolving `mods`.
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      CREATE_PR_PAT:
+        description: Token used to open the PR, so that the PR's own checks run.
+        required: true
+
+permissions: {}
+
+jobs:
+  update-minecraft:
+    name: Update Minecraft Version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Update gradle.properties
+        id: update
+        uses: $/update-gradle-properties
+        with:
+          minecraft-version: ${{ inputs.minecraft-version }}
+          mods: ${{ inputs.mods }}
+          allow-pre-release: ${{ inputs.allow-pre-release }}
+
+      - name: Create standalone branch
+        if: inputs.branch-only
+        env:
+          MINECRAFT_VERSION: ${{ steps.update.outputs.minecraft-version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+          git checkout -b "auto-update/${MINECRAFT_VERSION}"
+          git add gradle.properties
+          git commit -m "Update to Minecraft ${MINECRAFT_VERSION}"
+
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin "auto-update/${MINECRAFT_VERSION}"
+
+      - name: Prepare PR body
+        if: ${{ !inputs.branch-only }}
+        env:
+          UPDATES: ${{ steps.update.outputs.updates }}
+        run: |
+          {
+            echo "This PR contains automated updates from the update-minecraft-version workflow."
+            echo
+            echo "## Updates"
+            echo
+            echo "|Component|Version|"
+            echo "|---|---|"
+            echo "${UPDATES}" | jq -r '.[] | select(.property != "minecraft_version_range") | "|\(.name)|`\(.version)`\(if .["release-type"] then " (\(.["release-type"]))" else "" end)|"'
+            echo
+            echo "## Remember to check!"
+            echo
+            echo "- This update does not do any remapping."
+            echo "  - It may not compile."
+            echo "  - It may still crash at run time."
+          } > pr-body.md
+
+      - name: Create Pull Request
+        if: ${{ !inputs.branch-only }}
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.CREATE_PR_PAT }}
+          commit-message: "Update to Minecraft ${{ steps.update.outputs.minecraft-version }}"
+          branch: auto-update/${{ steps.update.outputs.minecraft-version }}
+          delete-branch: true
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          committer: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          title: "[Auto] Update to Minecraft ${{ steps.update.outputs.minecraft-version }}"
+          body-path: pr-body.md
+          add-paths: |
+            gradle.properties

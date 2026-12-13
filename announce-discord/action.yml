@@ -1,0 +1,45 @@
+name: Announce on Discord
+description: >-
+  Posts a release announcement to a Discord webhook, in the same layout the mod releases
+  get from mod-publish-plugin's MODERN look with BUTTON links: one embed with the
+  message, colour and thumbnail, followed by a row of link buttons. Link buttons only
+  work on webhooks owned by a Discord application, which is what mod-publish-plugin
+  requires too.
+
+inputs:
+  webhook-url:
+    description: Discord webhook URL. Not needed in a dry run.
+    required: false
+    default: ""
+  username:
+    description: Name the message is posted under.
+    required: true
+  avatar-url:
+    description: Avatar image URL for the message. Uses the webhook's own avatar if empty.
+    required: false
+    default: ""
+  message:
+    description: Text of the embed.
+    required: true
+  color:
+    description: Embed colour as "#RRGGBB".
+    required: false
+    default: ""
+  thumbnail-url:
+    description: Image shown in the corner of the embed.
+    required: false
+    default: ""
+  buttons:
+    description: >-
+      Link buttons, one per line as Label=URL. Everything after the first "=" is the URL.
+      More than five buttons are split across rows.
+    required: false
+    default: ""
+  dry-run:
+    description: Log the message that would be posted instead of posting it.
+    required: false
+    default: "false"
+
+runs:
+  using: node24
+  main: dist/index.js
