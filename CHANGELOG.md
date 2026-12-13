@@ -16,6 +16,8 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.6.0 - 2026-12-13
+
 ### Added
 
 - Resource pack workflows:
