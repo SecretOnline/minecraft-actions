@@ -16,6 +16,19 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+### Added
+
+- Resource pack workflows:
+  - `pack-build.yml`
+  - `pack-release.yml`
+  - `pack-update-game-versions.yml`
+- Actions:
+  - `check-pack`
+  - `check-pack-sounds`
+  - `publish-pack`
+  - `update-pack-game-versions`
+  - `announce-discord`
+
 ## v2.5.1 - 2026-12-13
 
 ### Fixed

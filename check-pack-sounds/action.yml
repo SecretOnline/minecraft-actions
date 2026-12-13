@@ -1,0 +1,15 @@
+name: Check pack sounds
+description: >-
+  Checks that every sound a pack's sounds.json files point to exists in the pack. Sounds
+  in the minecraft namespace and references to other sound events are skipped, since
+  those come from the game.
+
+inputs:
+  pack-directory:
+    description: Directory containing the pack's assets folder.
+    required: false
+    default: pack
+
+runs:
+  using: node24
+  main: dist/index.js

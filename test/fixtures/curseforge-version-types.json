@@ -1,0 +1,37 @@
+[
+  {
+    "id": 615,
+    "name": "Addons",
+    "slug": "addons"
+  },
+  {
+    "id": 77784,
+    "name": "Minecraft 1.21",
+    "slug": "minecraft-1-21"
+  },
+  {
+    "id": 81493,
+    "name": "Minecraft 26-snapshots",
+    "slug": "minecraft-26-snapshots"
+  },
+  {
+    "id": 83806,
+    "name": "Minecraft 26.1",
+    "slug": "minecraft-26-1"
+  },
+  {
+    "id": 86297,
+    "name": "26.2",
+    "slug": "minecraft-26-2"
+  },
+  {
+    "id": 88556,
+    "name": "26.3",
+    "slug": "minecraft-26-3"
+  },
+  {
+    "id": 90730,
+    "name": "26.4",
+    "slug": "minecraft-26-4"
+  }
+]

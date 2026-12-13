@@ -231,6 +231,82 @@ jobs:
           test -n "${NEOFORGE_VERSION}"
           test -n "${NEOFORM_VERSION}"
 
+  test-pack-actions:
+    name: Pack Actions
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: .
+
+      - name: Run check-pack against a valid pack
+        uses: ./check-pack
+        with:
+          pack-directory: test/fixtures/pack
+
+      - name: Run check-pack-sounds against a valid pack
+        uses: ./check-pack-sounds
+        with:
+          pack-directory: test/fixtures/pack
+
+      - name: Run check-pack against a broken pack
+        id: check-pack-broken
+        continue-on-error: true
+        uses: ./check-pack
+        with:
+          pack-directory: test/fixtures/pack-broken
+
+      - name: Run check-pack-sounds against a broken pack
+        id: check-pack-sounds-broken
+        continue-on-error: true
+        uses: ./check-pack-sounds
+        with:
+          pack-directory: test/fixtures/pack-broken
+
+      - name: Check both checks failed on the broken pack
+        env:
+          CHECK_PACK: ${{ steps.check-pack-broken.outcome }}
+          CHECK_PACK_SOUNDS: ${{ steps.check-pack-sounds-broken.outcome }}
+        run: |
+          test "${CHECK_PACK}" = "failure"
+          test "${CHECK_PACK_SOUNDS}" = "failure"
+
+      - name: Run update-pack-game-versions against Silence Happy Ghast Ambient (dry run)
+        id: update-pack-game-versions
+        uses: ./update-pack-game-versions
+        with:
+          project-json: test/fixtures/pack-project.json
+          dry-run: "true"
+
+      - name: Check update-pack-game-versions outputs
+        env:
+          ADDED_VERSIONS: ${{ steps.update-pack-game-versions.outputs.added-versions }}
+          MODRINTH_VERSION_ID: ${{ steps.update-pack-game-versions.outputs.modrinth-version-id }}
+          CURSEFORGE_FILE_ID: ${{ steps.update-pack-game-versions.outputs.curseforge-file-id }}
+        run: |
+          echo "${ADDED_VERSIONS}" | jq -e 'type == "array"'
+          test -n "${MODRINTH_VERSION_ID}"
+          echo "${CURSEFORGE_FILE_ID}" | grep -Eq '^[0-9]+$'
+
+      - name: Run announce-discord (dry run)
+        uses: ./announce-discord
+        with:
+          username: Test Pack
+          message: Test Pack v1.0.0 for Minecraft 26.4 has been released!
+          color: "#44983f"
+          buttons: Modrinth=https://modrinth.com/resourcepack/test/version/abc
+          dry-run: "true"
+
   test-mc-server:
     name: Run Minecraft Server (${{ matrix.loader }} ${{ matrix.version || 'latest' }})
     needs: build

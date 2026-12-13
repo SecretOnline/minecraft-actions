@@ -14,6 +14,9 @@ This repo also contains some re-usable workflows for common operations.
 | `mod-build.yml` | Build, optional datagen check (`datagen: true`), optional Fabric client game tests (`gametest: true`), and a live client/server test across the `get-test-matrix` versions. |
 | `mod-release.yml` | Publish with `./gradlew publishMods`, using release notes from `CHANGELOG.md`. |
 | `mod-update-minecraft.yml` | Open a PR updating gradle.properties to a new Minecraft version (see `update-gradle-properties`). |
+| `pack-build.yml` | Check a resource pack (see `check-pack`) and upload its zip as the `pack` artifact. |
+| `pack-release.yml` | Publish a resource pack to GitHub, Modrinth and CurseForge, using release notes from `CHANGELOG.md`, and announce it on Discord. |
+| `pack-update-game-versions.yml` | Add new Minecraft releases to a resource pack's latest version on Modrinth and CurseForge (see `update-pack-game-versions`). |
 | `update-node.yml` | Open a PR updating `.node-version` (and `@types/node` when there's a `tsconfig.json`). |
 | `workflow-lint.yml` | Lint GitHub Actions workflows. |
 

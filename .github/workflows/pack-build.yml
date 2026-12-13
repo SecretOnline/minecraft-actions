@@ -1,0 +1,62 @@
+name: Pack build
+
+on:
+  workflow_call:
+    inputs:
+      pack-directory:
+        description: Directory containing pack.mcmeta
+        type: string
+        default: pack
+      version:
+        description: >-
+          Pack version without the leading "v"
+        type: string
+        default: ""
+    outputs:
+      file-name:
+        description: File name of the zip inside the `pack` artifact
+        value: ${{ jobs.build.outputs.file-name }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      file-name: ${{ steps.zip.outputs.file-name }}
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pack
+        uses: $/check-pack
+        with:
+          pack-directory: ${{ inputs.pack-directory }}
+
+      - name: Build zip
+        id: zip
+        env:
+          PACK_DIRECTORY: ${{ inputs.pack-directory }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          name=$(jq -r '.name' project.json | tr -d ' ')
+          file_name="${name}${VERSION:+-v${VERSION}}.zip"
+
+          (cd "$PACK_DIRECTORY" && zip -r -X "${GITHUB_WORKSPACE}/${file_name}" . -x '.*' '*/.*')
+          echo "file-name=${file_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack
+          path: ${{ steps.zip.outputs.file-name }}
+          if-no-files-found: error

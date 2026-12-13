@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       is-release:
-        description: Passed to Gradle as IS_RELEASE to choose between a real publish and a dry run.
+        description: Confirm to release.
         required: true
         type: boolean
     secrets:

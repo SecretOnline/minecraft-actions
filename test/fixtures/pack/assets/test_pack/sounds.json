@@ -1,0 +1,5 @@
+{
+  "test.sound": {
+    "sounds": [{ "name": "test_pack:silence" }, "music/game/calm1"]
+  }
+}
