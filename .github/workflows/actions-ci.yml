@@ -689,54 +689,45 @@ jobs:
           echo "${UPDATED_MODS}" | jq -e 'length > 0'
           echo "${LOADER_UPDATE}" | jq -e '.name == "Fabric"'
 
-      - name: Run check-fabric-conflicts
-        id: check-conflicts
-        uses: ./check-fabric-conflicts
+      - name: Run packwiz-fix-fabric-conflicts
+        id: fix-conflicts
+        uses: ./packwiz-fix-fabric-conflicts
         with:
           working-directory: scratch-pack
           minecraft-version: "1.21.1"
           loader: fabric
 
-      - name: Check check-fabric-conflicts outputs are well-formed
+      - name: Check packwiz-fix-fabric-conflicts outputs are well-formed
         env:
-          HAS_FIXES: ${{ steps.check-conflicts.outputs.has-fixes }}
-          FIXES: ${{ steps.check-conflicts.outputs.fixes }}
-          HAS_UNRESOLVED: ${{ steps.check-conflicts.outputs.has-unresolved }}
-          UNRESOLVED: ${{ steps.check-conflicts.outputs.unresolved }}
+          HAS_CHANGES: ${{ steps.fix-conflicts.outputs.has-changes }}
+          FIXES: ${{ steps.fix-conflicts.outputs.fixes }}
+          REVERTED: ${{ steps.fix-conflicts.outputs.reverted }}
+          HAS_UNRESOLVED: ${{ steps.fix-conflicts.outputs.has-unresolved }}
+          UNRESOLVED: ${{ steps.fix-conflicts.outputs.unresolved }}
         run: |
           # Whether a real conflict exists depends on live Modrinth state, so only the
           # shape is asserted here - the pure conflict-resolution logic itself is covered
           # by fixture-based unit tests.
-          grep -Eq '^(true|false)$' <<< "${HAS_FIXES}"
+          grep -Eq '^(true|false)$' <<< "${HAS_CHANGES}"
           grep -Eq '^(true|false)$' <<< "${HAS_UNRESOLVED}"
-          echo "${FIXES}" | jq -e 'type == "array" and all(.[]; .platform == "modrinth" and (.mod | type == "string") and (.version | type == "string") and (.name | type == "string"))'
+          echo "${FIXES}" | jq -e 'type == "array" and all(.[]; .platform == "modrinth" and (.mod | type == "string") and (.version | type == "string") and (.name | type == "string") and (.file | type == "string"))'
+          echo "${REVERTED}" | jq -e 'type == "array" and all(.[]; (.name | type == "string") and (.file | type == "string") and (.reason | type == "string"))'
           echo "${UNRESOLVED}" | jq -e 'type == "array" and all(.[]; (.file | type == "string") and (.dependents | type == "array"))'
 
-      - name: Run check-fabric-conflicts again to use the cache
-        id: check-conflicts-cached
-        uses: ./check-fabric-conflicts
+      - name: Run packwiz-fix-fabric-conflicts again to use the cache
+        id: fix-conflicts-cached
+        uses: ./packwiz-fix-fabric-conflicts
         with:
           working-directory: scratch-pack
           minecraft-version: "1.21.1"
           loader: fabric
 
-      - name: Check the cached run gives the same result
+      - name: Check the second run finds nothing left to change
         env:
-          FIRST_FIXES: ${{ steps.check-conflicts.outputs.fixes }}
-          SECOND_FIXES: ${{ steps.check-conflicts-cached.outputs.fixes }}
-          FIRST_UNRESOLVED: ${{ steps.check-conflicts.outputs.unresolved }}
-          SECOND_UNRESOLVED: ${{ steps.check-conflicts-cached.outputs.unresolved }}
+          SECOND_HAS_CHANGES: ${{ steps.fix-conflicts-cached.outputs.has-changes }}
+          FIRST_UNRESOLVED: ${{ steps.fix-conflicts.outputs.unresolved }}
+          SECOND_UNRESOLVED: ${{ steps.fix-conflicts-cached.outputs.unresolved }}
         run: |
-          test -f "${RUNNER_TEMP}/check-fabric-conflicts-cache/mod-info.json"
-          test "${FIRST_FIXES}" = "${SECOND_FIXES}"
+          test -f "${RUNNER_TEMP}/packwiz-fix-fabric-conflicts-cache/mod-info.json"
+          test "${SECOND_HAS_CHANGES}" = "false"
           test "${FIRST_UNRESOLVED}" = "${SECOND_UNRESOLVED}"
-
-      - name: Run packwiz-install-versions to pin Sodium back to the known-old version
-        uses: ./packwiz-install-versions
-        with:
-          working-directory: scratch-pack
-          versions: '[{"platform":"modrinth","mod":"AANobbMI","version":"RncWhTxD"}]'
-
-      - name: Check packwiz-install-versions applied the pin
-        run: |
-          grep -q 'version = "RncWhTxD"' scratch-pack/mods/sodium.pw.toml

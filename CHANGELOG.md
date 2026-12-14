@@ -16,6 +16,24 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.8.0 - 2026-12-14
+
+### Changed
+
+- Renamed `check-fabric-conflicts` to `packwiz-fix-fabric-conflicts`, as it now fixes the pack itself instead of only reporting:
+  - Installs the fixes it finds, and reverts mods with no fix (and the mods whose ranges they fail) to their versions in `HEAD`, then runs `packwiz refresh` and checks again until nothing conflicts.
+  - Needs `packwiz` on the `PATH` and must run inside the git checkout of the pack.
+  - Outputs are now `has-changes`, `fixes`, `reverted`, `has-unresolved` and `unresolved`. `has-fixes` is removed, `fixes` entries gain a `file`, and `unresolved` only lists conflicts that were already in `HEAD`.
+
+### Removed
+
+- `packwiz-install-versions` action. `packwiz-fix-fabric-conflicts` installs its own fixes, so nothing needs it.
+
+### Fixed
+
+- `packwiz-fix-fabric-conflicts`:
+  - Also checks `breaks` ranges, so a mod whose version another mod breaks is caught like an unmet `depends`. Each entry in `unresolved[].dependents` has a `relation` of `depends` or `breaks`.
+
 ## v2.7.1 - 2026-12-14
 
 ### Fixed

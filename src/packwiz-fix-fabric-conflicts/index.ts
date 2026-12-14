@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,14 +9,16 @@ import { parse as parseToml } from "smol-toml";
 import { tryRestoreCache, trySaveCache } from "../lib/cache.js";
 import { downloadToFile } from "../lib/download.js";
 import { type FabricModInfo, parseFabricModJson } from "../lib/loaders/fabric.js";
-import { type InstalledFabricMod, resolveFabricConflicts } from "../lib/loaders/fabricConflicts.js";
+import { describeConflict, settleFabricConflicts } from "../lib/loaders/fabricConflictRounds.js";
+import { type CandidateVersion, type InstalledFabricMod, resolveFabricConflicts } from "../lib/loaders/fabricConflicts.js";
 import { FabricModInfoCache } from "../lib/loaders/fabricModInfoCache.js";
 import { listProjectVersions } from "../lib/modrinth/modrinthVersions.js";
+import { installModrinthVersion, refreshPack } from "../lib/packwiz/packwizCommands.js";
 import { parsePackwizModToml } from "../lib/packwiz/packwizToml.js";
 import { resolveUserAgent } from "../lib/userAgent.js";
 
 async function readFabricModInfoFromJar(url: string, userAgent: string): Promise<FabricModInfo | undefined> {
-  const tempDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "check-fabric-conflicts-"));
+  const tempDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "packwiz-fix-fabric-conflicts-"));
   try {
     const jarPath = join(tempDir, "mod.jar");
     await downloadToFile(url, userAgent, jarPath);
@@ -52,11 +55,11 @@ async function run(): Promise<void> {
   const minecraftVersion = core.getInput("minecraft-version", { required: true });
   const loader = core.getInput("loader", { required: true });
   const maxVersionsToSearch = Number(core.getInput("max-versions-to-search") || "10");
-  const userAgent = resolveUserAgent("check-fabric-conflicts");
+  const userAgent = resolveUserAgent("packwiz-fix-fabric-conflicts");
 
-  const cacheDir = join(process.env.RUNNER_TEMP || tmpdir(), "check-fabric-conflicts-cache");
+  const cacheDir = join(process.env.RUNNER_TEMP || tmpdir(), "packwiz-fix-fabric-conflicts-cache");
   const cachePath = join(cacheDir, "mod-info.json");
-  const cacheKeyPrefix = `check-fabric-conflicts-v3-${createHash("sha256").update(resolve(workingDirectory)).digest("hex").slice(0, 12)}-`;
+  const cacheKeyPrefix = `packwiz-fix-fabric-conflicts-v1-${createHash("sha256").update(resolve(workingDirectory)).digest("hex").slice(0, 12)}-`;
 
   core.startGroup("Restoring fabric.mod.json cache");
   await tryRestoreCache([cacheDir], `${cacheKeyPrefix}restore`, [cacheKeyPrefix]);
@@ -79,22 +82,44 @@ async function run(): Promise<void> {
   }
 }
 
-async function checkConflicts(
-  workingDirectory: string,
-  minecraftVersion: string,
-  loader: string,
-  maxVersionsToSearch: number,
-  userAgent: string,
-  modInfoCache: FabricModInfoCache,
-): Promise<void> {
-  const readModInfo = (url: string) => modInfoCache.get(url, (u) => readFabricModInfoFromJar(u, userAgent));
+const MAX_ROUNDS = 10;
 
+function git(args: string[]): { status: number | null; stdout: string } {
+  const result = spawnSync("git", args, { encoding: "utf8" });
+  if (result.error) {
+    throw new Error(`Failed to run git: ${result.error.message}`);
+  }
+  return { status: result.status, stdout: result.stdout };
+}
+
+function revertToHead(file: string): boolean {
+  const inHead = git(["ls-tree", "--name-only", "HEAD", "--", file]).stdout.trim() !== "";
+  if (!inHead) {
+    if (!existsSync(file)) {
+      return false;
+    }
+    rmSync(file);
+    return true;
+  }
+  if (git(["diff", "--quiet", "HEAD", "--", file]).status === 0) {
+    return false;
+  }
+  const checkout = git(["checkout", "HEAD", "--", file]);
+  if (checkout.status !== 0) {
+    throw new Error(`git checkout HEAD -- ${file} exited with code ${checkout.status}`);
+  }
+  return true;
+}
+
+async function readInstalledMods(
+  workingDirectory: string,
+  readModInfo: (url: string) => Promise<FabricModInfo | undefined>,
+): Promise<InstalledFabricMod[]> {
   const modsDir = join(workingDirectory, "mods");
   const tomlFiles = readdirSync(modsDir)
     .filter((name) => name.endsWith(".pw.toml"))
     .sort();
 
-  core.startGroup("Reading installed mods");
   const mods: InstalledFabricMod[] = [];
   for (const filename of tomlFiles) {
     const file = join(modsDir, filename);
@@ -110,40 +135,63 @@ async function checkConflicts(
     mods.push({ name: entry.name, file, projectId: entry.trackedId, versionId: entry.trackedVersionId, info });
   }
   core.info(`Read ${mods.length} Fabric mod(s) out of ${tomlFiles.length} toml file(s)`);
-  core.endGroup();
+  return mods;
+}
 
-  core.startGroup("Checking declared dependency ranges");
-  const { fixes, unresolved } = await resolveFabricConflicts(
-    mods,
+async function checkConflicts(
+  workingDirectory: string,
+  minecraftVersion: string,
+  loader: string,
+  maxVersionsToSearch: number,
+  userAgent: string,
+  modInfoCache: FabricModInfoCache,
+): Promise<void> {
+  const readModInfo = (url: string) => modInfoCache.get(url, (u) => readFabricModInfoFromJar(u, userAgent));
+  const candidateLists = new Map<string, Promise<CandidateVersion[]>>();
+  const listCandidates = (projectId: string): Promise<CandidateVersion[]> => {
+    let list = candidateLists.get(projectId);
+    if (!list) {
+      list = listProjectVersions(projectId, { gameVersions: [minecraftVersion], loaders: [loader] }, userAgent).then(
+        (versions) =>
+          versions.flatMap((version) => {
+            const file = version.files.find((f) => f.primary) ?? version.files[0];
+            return file ? [{ id: version.id, versionType: version.versionType, fileUrl: file.url }] : [];
+          }),
+      );
+      candidateLists.set(projectId, list);
+    }
+    return list;
+  };
+
+  core.startGroup("Fixing mod conflicts");
+  const { fixes, reverted, unresolved } = await settleFabricConflicts(
     {
-      listCandidates: async (projectId) => {
-        const versions = await listProjectVersions(
-          projectId,
-          { gameVersions: [minecraftVersion], loaders: [loader] },
-          userAgent,
-        );
-        return versions.flatMap((version) => {
-          const file = version.files.find((f) => f.primary) ?? version.files[0];
-          return file ? [{ id: version.id, versionType: version.versionType, fileUrl: file.url }] : [];
-        });
-      },
-      readModInfo,
+      readMods: () => readInstalledMods(workingDirectory, readModInfo),
+      resolve: (mods) =>
+        resolveFabricConflicts(
+          mods,
+          { listCandidates, readModInfo, log: (message) => core.info(message) },
+          { maxVersionsToSearch, environment: readLoaderEnvironment(workingDirectory) },
+        ),
+      install: (fix) => installModrinthVersion(fix.mod, fix.version, workingDirectory),
+      revertToHead,
+      refresh: () => refreshPack(workingDirectory),
       log: (message) => core.info(message),
     },
-    { maxVersionsToSearch, environment: readLoaderEnvironment(workingDirectory) },
+    MAX_ROUNDS,
   );
   core.endGroup();
 
+  for (const mod of reverted) {
+    core.notice(`Reverted ${mod.name} to its version in HEAD: ${mod.reason}`);
+  }
   for (const conflict of unresolved) {
-    core.warning(
-      `No version of ${conflict.name} within the first ${maxVersionsToSearch} Modrinth version(s) satisfies ${conflict.dependents
-        .map((d) => `${d.name} (${d.range})`)
-        .join(", ")}`,
-    );
+    core.warning(`Conflict also present in HEAD, left as-is: ${describeConflict(conflict)}`);
   }
 
-  core.setOutput("has-fixes", String(fixes.length > 0));
+  core.setOutput("has-changes", String(fixes.length > 0 || reverted.length > 0));
   core.setOutput("fixes", JSON.stringify(fixes));
+  core.setOutput("reverted", JSON.stringify(reverted));
   core.setOutput("has-unresolved", String(unresolved.length > 0));
   core.setOutput("unresolved", JSON.stringify(unresolved));
 }

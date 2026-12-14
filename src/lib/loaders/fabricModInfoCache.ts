@@ -15,6 +15,9 @@ function isModInfo(value: unknown): value is FabricModInfo {
     typeof info.depends === "object" &&
     info.depends !== null &&
     Object.values(info.depends).every(Array.isArray) &&
+    typeof info.breaks === "object" &&
+    info.breaks !== null &&
+    Object.values(info.breaks).every(Array.isArray) &&
     Array.isArray(info.provides)
   );
 }

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { FabricModInfo } from "./fabric.js";
 import { FabricModInfoCache } from "./fabricModInfoCache.js";
 
-const sodium: FabricModInfo = { id: "sodium", version: "0.7.0", depends: {}, provides: [] };
+const sodium: FabricModInfo = { id: "sodium", version: "0.7.0", depends: {}, breaks: {}, provides: [] };
 
 function cachePath(): string {
   return join(mkdtempSync(join(tmpdir(), "mod-info-cache-")), "mod-info.json");

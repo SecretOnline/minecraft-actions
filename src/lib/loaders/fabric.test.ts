@@ -67,6 +67,7 @@ describe("parseFabricModJson", () => {
       id: "voxy",
       version: "0.2.16-beta+1.21.11",
       depends: { sodium: [">=0.6.0"] },
+      breaks: {},
       provides: [],
     });
   });
@@ -79,6 +80,11 @@ describe("parseFabricModJson", () => {
   it("leaves whitespace between tokens alone", () => {
     const json = '{\n\t"id": "emf",\n\t"version": "3.3.16"\n}';
     expect(parseFabricModJson(json)).toMatchObject({ id: "emf", version: "3.3.16" });
+  });
+
+  it("reads breaks ranges like depends", () => {
+    const json = JSON.stringify({ id: "voxy", version: "0.2.21-beta", breaks: { iris: ">=1.12-", other: ["=1", "=2"] } });
+    expect(parseFabricModJson(json).breaks).toEqual({ iris: [">=1.12-"], other: ["=1", "=2"] });
   });
 
   it("reads provided mod ids", () => {

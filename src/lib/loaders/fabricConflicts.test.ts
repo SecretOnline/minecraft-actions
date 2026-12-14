@@ -16,13 +16,14 @@ function mod(
   version: string,
   depends: Record<string, string | string[]> = {},
   provides: string[] = [],
+  breaks: Record<string, string | string[]> = {},
 ): InstalledFabricMod {
   return {
     name: id,
     file: `pack/mods/${id}.pw.toml`,
     projectId: `${id}-project`,
     versionId: `${id}-${version}`,
-    info: { id, version, depends: toDepends(depends), provides },
+    info: { id, version, depends: toDepends(depends), breaks: toDepends(breaks), provides },
   };
 }
 
@@ -62,8 +63,8 @@ describe("resolveFabricConflicts", () => {
         "sodium-project": [candidate("sodium", "0.8.0"), candidate("sodium", "0.7.2"), candidate("sodium", "0.7.1")],
       },
       {
-        "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, provides: [] },
-        "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, provides: [] },
+        "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, breaks: {}, provides: [] },
+        "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, breaks: {}, provides: [] },
       },
     );
     const result = await resolveFabricConflicts(
@@ -71,7 +72,9 @@ describe("resolveFabricConflicts", () => {
       src,
       { maxVersionsToSearch: 10 },
     );
-    expect(result.fixes).toEqual([{ platform: "modrinth", mod: "sodium-project", version: "sodium-0.7.2", name: "sodium" }]);
+    expect(result.fixes).toEqual([
+      { platform: "modrinth", mod: "sodium-project", version: "sodium-0.7.2", name: "sodium", file: "pack/mods/sodium.pw.toml" },
+    ]);
     expect(result.unresolved).toEqual([]);
     expect(src.read).not.toContain("https://cdn/sodium-0.8.0.jar");
   });
@@ -93,7 +96,7 @@ describe("resolveFabricConflicts", () => {
         file: "pack/mods/sodium.pw.toml",
         mod: "sodium-project",
         installedVersion: "0.8.0",
-        dependents: [{ name: "voxy", file: "pack/mods/voxy.pw.toml", range: "~0.7.0" }],
+        dependents: [{ name: "voxy", file: "pack/mods/voxy.pw.toml", relation: "depends", range: "~0.7.0" }],
       },
     ]);
   });
@@ -102,8 +105,8 @@ describe("resolveFabricConflicts", () => {
     const src = sources(
       { "sodium-project": [candidate("sodium", "0.8.1"), candidate("sodium", "0.7.0")] },
       {
-        "https://cdn/sodium-0.8.1.jar": { id: "sodium", version: "0.8.1", depends: {}, provides: [] },
-        "https://cdn/sodium-0.7.0.jar": { id: "sodium", version: "0.7.0", depends: {}, provides: [] },
+        "https://cdn/sodium-0.8.1.jar": { id: "sodium", version: "0.8.1", depends: {}, breaks: {}, provides: [] },
+        "https://cdn/sodium-0.7.0.jar": { id: "sodium", version: "0.7.0", depends: {}, breaks: {}, provides: [] },
       },
     );
     const result = await resolveFabricConflicts(
@@ -121,8 +124,8 @@ describe("resolveFabricConflicts", () => {
       sources(
         { "sodium-project": [candidate("sodium", "0.7.2"), candidate("sodium", "0.7.1")] },
         {
-          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: { "fabric-api": ["<0.130.0"] }, provides: [] },
-          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { "fabric-api": [">=0.120.0"] }, provides: [] },
+          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: { "fabric-api": ["<0.130.0"] }, breaks: {}, provides: [] },
+          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { "fabric-api": [">=0.120.0"] }, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10 },
@@ -158,8 +161,8 @@ describe("resolveFabricConflicts", () => {
         ],
       },
       {
-        "https://cdn/sodium-0.7.3-beta.1.jar": { id: "sodium", version: "0.7.3-beta.1", depends: {}, provides: [] },
-        "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, provides: [] },
+        "https://cdn/sodium-0.7.3-beta.1.jar": { id: "sodium", version: "0.7.3-beta.1", depends: {}, breaks: {}, provides: [] },
+        "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, breaks: {}, provides: [] },
       },
     );
     const result = await resolveFabricConflicts(
@@ -177,7 +180,7 @@ describe("resolveFabricConflicts", () => {
         {
           "sodium-project": [candidate("sodium", "0.9.0-alpha.1", "alpha"), candidate("sodium", "0.7.3-beta.1", "beta")],
         },
-        { "https://cdn/sodium-0.7.3-beta.1.jar": { id: "sodium", version: "0.7.3-beta.1", depends: {}, provides: [] } },
+        { "https://cdn/sodium-0.7.3-beta.1.jar": { id: "sodium", version: "0.7.3-beta.1", depends: {}, breaks: {}, provides: [] } },
       ),
       { maxVersionsToSearch: 10 },
     );
@@ -199,8 +202,8 @@ describe("resolveFabricConflicts", () => {
       sources(
         { "sodium-project": [candidate("sodium", "0.6.14"), candidate("sodium", "0.7.2")] },
         {
-          "https://cdn/sodium-0.6.14.jar": { id: "sodium", version: "0.6.14", depends: {}, provides: [] },
-          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, provides: [] },
+          "https://cdn/sodium-0.6.14.jar": { id: "sodium", version: "0.6.14", depends: {}, breaks: {}, provides: [] },
+          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10 },
@@ -213,7 +216,7 @@ describe("resolveFabricConflicts", () => {
       [mod("voxy", "1.0.0", { sodium: "<0.8.0" }), mod("other", "1.0.0", { sodium: ">=0.7.2" }), mod("sodium", "0.8.0")],
       sources(
         { "sodium-project": [candidate("sodium", "0.7.1")] },
-        { "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, provides: [] } },
+        { "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, breaks: {}, provides: [] } },
       ),
       { maxVersionsToSearch: 10 },
     );
@@ -226,7 +229,7 @@ describe("resolveFabricConflicts", () => {
       [mod("voxy", "1.0.0", { sodium: "<0.8.0" }), mod("sodium", "0.8.0")],
       sources(
         { "sodium-project": [candidate("sodium", "0.7.2")] },
-        { "https://cdn/sodium-0.7.2.jar": { id: "not-sodium", version: "0.7.2", depends: {}, provides: [] } },
+        { "https://cdn/sodium-0.7.2.jar": { id: "not-sodium", version: "0.7.2", depends: {}, breaks: {}, provides: [] } },
       ),
       { maxVersionsToSearch: 10 },
     );
@@ -240,8 +243,8 @@ describe("resolveFabricConflicts", () => {
       sources(
         { "sodium-project": [candidate("sodium", "0.7.3-alpha.1", "alpha"), candidate("sodium", "0.7.2-beta.1", "beta")] },
         {
-          "https://cdn/sodium-0.7.3-alpha.1.jar": { id: "sodium", version: "0.7.3-alpha.1", depends: {}, provides: [] },
-          "https://cdn/sodium-0.7.2-beta.1.jar": { id: "sodium", version: "0.7.2-beta.1", depends: {}, provides: [] },
+          "https://cdn/sodium-0.7.3-alpha.1.jar": { id: "sodium", version: "0.7.3-alpha.1", depends: {}, breaks: {}, provides: [] },
+          "https://cdn/sodium-0.7.2-beta.1.jar": { id: "sodium", version: "0.7.2-beta.1", depends: {}, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10 },
@@ -255,8 +258,8 @@ describe("resolveFabricConflicts", () => {
       sources(
         { "sodium-project": [candidate("sodium", "0.7.2"), candidate("sodium", "0.7.1")] },
         {
-          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: { fabricloader: [">=0.17.0"] }, provides: [] },
-          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { fabricloader: [">=0.16.0"] }, provides: [] },
+          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: { fabricloader: [">=0.17.0"] }, breaks: {}, provides: [] },
+          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { fabricloader: [">=0.16.0"] }, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10, environment: { fabricloader: "0.16.10" } },
@@ -278,8 +281,8 @@ describe("resolveFabricConflicts", () => {
           "fabric-api-project": [candidate("fabric-api", "0.110.0")],
         },
         {
-          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { "fabric-api": [">=0.120.0"] }, provides: [] },
-          "https://cdn/fabric-api-0.110.0.jar": { id: "fabric-api", version: "0.110.0", depends: {}, provides: [] },
+          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { "fabric-api": [">=0.120.0"] }, breaks: {}, provides: [] },
+          "https://cdn/fabric-api-0.110.0.jar": { id: "fabric-api", version: "0.110.0", depends: {}, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10 },
@@ -300,7 +303,7 @@ describe("resolveFabricConflicts", () => {
         file: "pack/mods/sodium.pw.toml",
         mod: "sodium-project",
         installedVersion: "0.6.0",
-        dependents: [{ name: "continuity", file: "pack/mods/continuity.pw.toml", range: ">=1.0.0" }],
+        dependents: [{ name: "continuity", file: "pack/mods/continuity.pw.toml", relation: "depends", range: ">=1.0.0" }],
       },
     ]);
   });
@@ -311,8 +314,8 @@ describe("resolveFabricConflicts", () => {
       sources(
         { "sodium-project": [candidate("sodium", "0.7.2-beta.1", "beta"), candidate("sodium", "0.7.1")] },
         {
-          "https://cdn/sodium-0.7.2-beta.1.jar": { id: "sodium", version: "0.7.2-beta.1", depends: {}, provides: [] },
-          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, provides: [] },
+          "https://cdn/sodium-0.7.2-beta.1.jar": { id: "sodium", version: "0.7.2-beta.1", depends: {}, breaks: {}, provides: [] },
+          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, breaks: {}, provides: [] },
         },
       ),
       { maxVersionsToSearch: 10 },
@@ -325,9 +328,58 @@ describe("resolveFabricConflicts", () => {
       [mod("voxy", "1.0.0", { sodium: "<0.8.0" }), mod("sodium", "0.8.0")],
       sources(
         { "sodium-project": [candidate("sodium", "0.7.1")] },
-        { "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { constructor: ["*"] }, provides: [] } },
+        { "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: { constructor: ["*"] }, breaks: {}, provides: [] } },
       ),
       { maxVersionsToSearch: 10, environment: { fabricloader: "0.16.10" } },
+    );
+    expect(result.fixes.map((f) => f.version)).toEqual(["sodium-0.7.1"]);
+  });
+
+  it("reports a mod whose version another mod breaks", async () => {
+    const result = await resolveFabricConflicts(
+      [mod("voxy", "0.2.21-beta", {}, [], { iris: ">=1.12-" }), mod("iris", "1.12.3+mc26.3")],
+      sources({ "iris-project": [] }, {}),
+      { maxVersionsToSearch: 10 },
+    );
+    expect(result.unresolved).toEqual([
+      {
+        name: "iris",
+        file: "pack/mods/iris.pw.toml",
+        mod: "iris-project",
+        installedVersion: "1.12.3+mc26.3",
+        dependents: [{ name: "voxy", file: "pack/mods/voxy.pw.toml", relation: "breaks", range: ">=1.12-" }],
+      },
+    ]);
+  });
+
+  it("fixes a broken mod with the newest version outside the breaks range", async () => {
+    const result = await resolveFabricConflicts(
+      [mod("voxy", "0.2.21-beta", {}, [], { iris: ">=1.12-" }), mod("iris", "1.12.3+mc26.3")],
+      sources(
+        {
+          "iris-project": [candidate("iris", "1.12.3"), candidate("iris", "1.12.0"), candidate("iris", "1.11.7")],
+        },
+        {
+          "https://cdn/iris-1.12.0.jar": { id: "iris", version: "1.12.0+mc26.3", depends: {}, breaks: {}, provides: [] },
+          "https://cdn/iris-1.11.7.jar": { id: "iris", version: "1.11.7+mc26.3", depends: {}, breaks: {}, provides: [] },
+        },
+      ),
+      { maxVersionsToSearch: 10 },
+    );
+    expect(result.fixes.map((f) => f.version)).toEqual(["iris-1.11.7"]);
+  });
+
+  it("rejects a candidate that breaks an installed mod", async () => {
+    const result = await resolveFabricConflicts(
+      [mod("voxy", "1.0.0", { sodium: "<0.8.0" }), mod("sodium", "0.8.0"), mod("iris", "1.12.0")],
+      sources(
+        { "sodium-project": [candidate("sodium", "0.7.2"), candidate("sodium", "0.7.1")] },
+        {
+          "https://cdn/sodium-0.7.2.jar": { id: "sodium", version: "0.7.2", depends: {}, breaks: { iris: [">=1.12"] }, provides: [] },
+          "https://cdn/sodium-0.7.1.jar": { id: "sodium", version: "0.7.1", depends: {}, breaks: {}, provides: [] },
+        },
+      ),
+      { maxVersionsToSearch: 10 },
     );
     expect(result.fixes.map((f) => f.version)).toEqual(["sodium-0.7.1"]);
   });

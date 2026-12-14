@@ -71,6 +71,7 @@ export interface FabricModInfo {
   id: string;
   version: string;
   depends: FabricModDepends;
+  breaks: FabricModDepends;
   provides: string[];
 }
 
@@ -78,6 +79,7 @@ interface FabricModJsonShape {
   id?: string;
   version?: string;
   depends?: Record<string, string | string[]>;
+  breaks?: Record<string, string | string[]>;
   provides?: unknown;
 }
 
@@ -106,6 +108,14 @@ function escapeControlCharactersInStrings(json: string): string {
   return out;
 }
 
+function normaliseRanges(ranges: Record<string, string | string[]> | undefined): FabricModDepends {
+  const normalised: FabricModDepends = {};
+  for (const [modId, range] of Object.entries(ranges ?? {})) {
+    normalised[modId] = Array.isArray(range) ? range : [range];
+  }
+  return normalised;
+}
+
 export function parseFabricModJson(jsonContent: string): FabricModInfo {
   const parsed = JSON.parse(escapeControlCharactersInStrings(jsonContent)) as FabricModJsonShape;
 
@@ -113,14 +123,12 @@ export function parseFabricModJson(jsonContent: string): FabricModInfo {
     throw new Error("Malformed fabric.mod.json: missing id or version");
   }
 
-  const depends: FabricModDepends = {};
-  for (const [dependencyId, range] of Object.entries(parsed.depends ?? {})) {
-    depends[dependencyId] = Array.isArray(range) ? range : [range];
-  }
+  const depends = normaliseRanges(parsed.depends);
+  const breaks = normaliseRanges(parsed.breaks);
 
   const provides = Array.isArray(parsed.provides)
     ? parsed.provides.filter((id): id is string => typeof id === "string")
     : [];
 
-  return { id: parsed.id, version: parsed.version, depends, provides };
+  return { id: parsed.id, version: parsed.version, depends, breaks, provides };
 }

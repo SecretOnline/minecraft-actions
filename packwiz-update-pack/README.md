@@ -11,8 +11,8 @@ steps:
     with:
       working-directory: 1.21.11
 
-  - uses: SecretOnline/minecraft-actions/check-fabric-conflicts@v2
-    id: check-conflicts
+  - uses: SecretOnline/minecraft-actions/packwiz-fix-fabric-conflicts@v2
+    id: fix-conflicts
     if: steps.update-pack.outputs.has-update == 'true'
     with:
       working-directory: 1.21.11

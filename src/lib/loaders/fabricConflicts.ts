@@ -33,11 +33,15 @@ export interface ConflictFix {
   mod: string;
   version: string;
   name: string;
+  file: string;
 }
+
+export type Relation = "depends" | "breaks";
 
 export interface DependentRequirement {
   name: string;
   file: string;
+  relation: Relation;
   range: string;
 }
 
@@ -56,6 +60,7 @@ export interface ConflictResolution {
 
 interface Requirement {
   dependent: InstalledFabricMod;
+  relation: Relation;
   range: string[];
 }
 
@@ -71,6 +76,18 @@ const RELEASE_RANK: Record<ModrinthVersionType, number> = { release: 0, beta: 1,
 
 function describeRange(range: string[]): string {
   return range.join(" || ");
+}
+
+function meets(version: string, relation: Relation, range: string[]): boolean {
+  const matches = fabricVersionSatisfies(version, range);
+  return relation === "depends" ? matches === true : matches === false;
+}
+
+function relationsOf(info: FabricModInfo): [Relation, string, string[]][] {
+  return [
+    ...Object.entries(info.depends).map(([id, range]): [Relation, string, string[]] => ["depends", id, range]),
+    ...Object.entries(info.breaks).map(([id, range]): [Relation, string, string[]] => ["breaks", id, range]),
+  ];
 }
 
 function indexMods(mods: InstalledFabricMod[], log: (message: string) => void): Map<string, InstalledFabricMod> {
@@ -99,17 +116,17 @@ function collectRequirements(
 ): Map<InstalledFabricMod, Requirement[]> {
   const requirements = new Map<InstalledFabricMod, Requirement[]>();
   for (const dependent of new Set(byId.values())) {
-    for (const [dependencyId, range] of Object.entries(dependent.info.depends)) {
+    for (const [relation, dependencyId, range] of relationsOf(dependent.info)) {
       const target = byId.get(dependencyId);
       if (!target || target === dependent) {
         continue;
       }
       if (fabricVersionSatisfies(target.info.version, range) === undefined) {
-        log(`Skipping ${dependent.name}'s requirement on ${target.name}: Fabric can't parse "${describeRange(range)}"`);
+        log(`Skipping ${dependent.name}'s ${relation} on ${target.name}: Fabric can't parse "${describeRange(range)}"`);
         continue;
       }
       const list = requirements.get(target) ?? [];
-      list.push({ dependent, range });
+      list.push({ dependent, relation, range });
       requirements.set(target, list);
     }
   }
@@ -123,15 +140,19 @@ function ownRequirementsMet(
   environment: Record<string, string>,
   versionOf: VersionOf,
 ): boolean {
-  return Object.entries(candidate.depends).every(([dependencyId, range]) => {
+  return relationsOf(candidate).every(([relation, dependencyId, range]) => {
+    let version: string;
     if (Object.hasOwn(environment, dependencyId)) {
-      return fabricVersionSatisfies(environment[dependencyId], range) !== false;
+      version = environment[dependencyId];
+    } else {
+      const dependency = byId.get(dependencyId);
+      if (!dependency || dependency === self) {
+        return true;
+      }
+      version = versionOf(dependency);
     }
-    const dependency = byId.get(dependencyId);
-    if (!dependency || dependency === self) {
-      return true;
-    }
-    return fabricVersionSatisfies(versionOf(dependency), range) !== false;
+    const matches = fabricVersionSatisfies(version, range);
+    return matches === undefined || meets(version, relation, range);
   });
 }
 
@@ -159,7 +180,12 @@ function toUnresolved(target: InstalledFabricMod, failing: Requirement[]): Unres
     file: target.file,
     mod: target.projectId,
     installedVersion: target.info.version,
-    dependents: failing.map((req) => ({ name: req.dependent.name, file: req.dependent.file, range: describeRange(req.range) })),
+    dependents: failing.map((req) => ({
+      name: req.dependent.name,
+      file: req.dependent.file,
+      relation: req.relation,
+      range: describeRange(req.range),
+    })),
   };
 }
 
@@ -184,7 +210,7 @@ async function findBestCandidate(
     if (!info || info.id !== target.info.id) {
       continue;
     }
-    if (!reqs.every((req) => fabricVersionSatisfies(info.version, req.range) === true)) {
+    if (!reqs.every((req) => meets(info.version, req.relation, req.range))) {
       continue;
     }
     if (!ownRequirementsMet(info, target, byId, environment, (mod) => mod.info.version)) {
@@ -211,19 +237,25 @@ export async function resolveFabricConflicts(
   const unresolved: UnresolvedConflict[] = [];
 
   for (const [target, reqs] of requirements) {
-    const failing = reqs.filter((req) => fabricVersionSatisfies(target.info.version, req.range) !== true);
+    const failing = reqs.filter((req) => !meets(target.info.version, req.relation, req.range));
     if (failing.length === 0) {
       continue;
     }
     sources.log(
-      `${target.name} (${target.info.version}) does not satisfy: ${failing.map((r) => `${r.dependent.name} ${describeRange(r.range)}`).join(", ")}`,
+      `${target.name} (${target.info.version}) does not satisfy: ${failing.map((r) => `${r.dependent.name} ${r.relation} ${describeRange(r.range)}`).join(", ")}`,
     );
 
     const best = await findBestCandidate(target, reqs, sources, byId, options);
     if (best) {
       sources.log(`Found compatible version ${best.info.version} (${best.candidate.id}) for ${target.name}`);
       chosen.set(target, {
-        fix: { platform: "modrinth", mod: target.projectId, version: best.candidate.id, name: target.name },
+        fix: {
+          platform: "modrinth",
+          mod: target.projectId,
+          version: best.candidate.id,
+          name: target.name,
+          file: target.file,
+        },
         info: best.info,
         failing,
       });
