@@ -71,6 +71,16 @@ describe("parseFabricModJson", () => {
     });
   });
 
+  it("accepts raw control characters inside strings, as Fabric Loader does", () => {
+    const json = '{"id": "emf", "version": "3.3.16", "description": "Line one\nLine two\twith a tab \\" quote"}';
+    expect(parseFabricModJson(json)).toMatchObject({ id: "emf", version: "3.3.16" });
+  });
+
+  it("leaves whitespace between tokens alone", () => {
+    const json = '{\n\t"id": "emf",\n\t"version": "3.3.16"\n}';
+    expect(parseFabricModJson(json)).toMatchObject({ id: "emf", version: "3.3.16" });
+  });
+
   it("reads provided mod ids", () => {
     const json = JSON.stringify({ id: "sodium", version: "0.6.0", provides: ["indium", 3] });
     expect(parseFabricModJson(json).provides).toEqual(["indium"]);

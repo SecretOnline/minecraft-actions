@@ -16,6 +16,14 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.7.1 - 2026-12-14
+
+### Fixed
+
+- `check-fabric-conflicts`:
+  - Tries to parse `fabric.mod.json` files with raw control characters (such as line breaks) inside strings.
+  - A `fabric.mod.json` that still can't be parsed is skipped with a warning instead of failing the action.
+
 ## v2.7.0 - 2026-12-14
 
 ### Changed

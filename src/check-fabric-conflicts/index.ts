@@ -26,7 +26,12 @@ async function readFabricModInfoFromJar(url: string, userAgent: string): Promise
     } catch {
       return undefined;
     }
-    return parseFabricModJson(content);
+    try {
+      return parseFabricModJson(content);
+    } catch (error) {
+      core.warning(`Skipping ${url}: can't read its fabric.mod.json (${error instanceof Error ? error.message : String(error)})`);
+      return undefined;
+    }
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

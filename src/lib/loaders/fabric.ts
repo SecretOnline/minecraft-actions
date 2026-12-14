@@ -81,8 +81,33 @@ interface FabricModJsonShape {
   provides?: unknown;
 }
 
+// Fabric Loader's JSON reader accepts raw control characters in strings (e.g. EMF 3.3.16's multi-line description).
+function escapeControlCharactersInStrings(json: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (const char of json) {
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      } else if (char < " ") {
+        out += `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+        continue;
+      }
+    } else if (char === '"') {
+      inString = true;
+    }
+    out += char;
+  }
+  return out;
+}
+
 export function parseFabricModJson(jsonContent: string): FabricModInfo {
-  const parsed = JSON.parse(jsonContent) as FabricModJsonShape;
+  const parsed = JSON.parse(escapeControlCharactersInStrings(jsonContent)) as FabricModJsonShape;
 
   if (!parsed.id || !parsed.version) {
     throw new Error("Malformed fabric.mod.json: missing id or version");
