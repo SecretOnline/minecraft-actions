@@ -1,14 +1,10 @@
 name: Announce on Discord
 description: >-
-  Posts a release announcement to a Discord webhook, in the same layout the mod releases
-  get from mod-publish-plugin's MODERN look with BUTTON links: one embed with the
-  message, colour and thumbnail, followed by a row of link buttons. Link buttons only
-  work on webhooks owned by a Discord application, which is what mod-publish-plugin
-  requires too.
+  Posts a release announcement to a Discord webhook.
 
 inputs:
   webhook-url:
-    description: Discord webhook URL. Not needed in a dry run.
+    description: Discord webhook URL. Required when not a dry run.
     required: false
     default: ""
   username:

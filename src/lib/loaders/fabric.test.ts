@@ -66,18 +66,24 @@ describe("parseFabricModJson", () => {
     expect(parseFabricModJson(json)).toEqual({
       id: "voxy",
       version: "0.2.16-beta+1.21.11",
-      depends: { sodium: ">=0.6.0" },
+      depends: { sodium: [">=0.6.0"] },
+      provides: [],
     });
   });
 
-  it("joins array-valued depends ranges with || , matching the prior jq normalisation", () => {
+  it("reads provided mod ids", () => {
+    const json = JSON.stringify({ id: "sodium", version: "0.6.0", provides: ["indium", 3] });
+    expect(parseFabricModJson(json).provides).toEqual(["indium"]);
+  });
+
+  it("keeps array-valued depends ranges as separate predicates", () => {
     const json = JSON.stringify({
       id: "example",
       version: "1.0.0",
       depends: { fabricloader: ["<0.15", ">=0.16"] },
     });
     expect(parseFabricModJson(json).depends).toEqual({
-      fabricloader: "<0.15 || >=0.16",
+      fabricloader: ["<0.15", ">=0.16"],
     });
   });
 

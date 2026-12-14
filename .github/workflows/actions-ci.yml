@@ -699,14 +699,37 @@ jobs:
 
       - name: Check check-fabric-conflicts outputs are well-formed
         env:
-          HAS_CONFLICTS: ${{ steps.check-conflicts.outputs.has-conflicts }}
-          CONFLICTS: ${{ steps.check-conflicts.outputs.conflicts }}
+          HAS_FIXES: ${{ steps.check-conflicts.outputs.has-fixes }}
+          FIXES: ${{ steps.check-conflicts.outputs.fixes }}
+          HAS_UNRESOLVED: ${{ steps.check-conflicts.outputs.has-unresolved }}
+          UNRESOLVED: ${{ steps.check-conflicts.outputs.unresolved }}
         run: |
           # Whether a real conflict exists depends on live Modrinth state, so only the
           # shape is asserted here - the pure conflict-resolution logic itself is covered
           # by fixture-based unit tests.
-          echo "${HAS_CONFLICTS}" | grep -Eq '^(true|false)$'
-          echo "${CONFLICTS}" | jq -e 'type == "array"'
+          grep -Eq '^(true|false)$' <<< "${HAS_FIXES}"
+          grep -Eq '^(true|false)$' <<< "${HAS_UNRESOLVED}"
+          echo "${FIXES}" | jq -e 'type == "array" and all(.[]; .platform == "modrinth" and (.mod | type == "string") and (.version | type == "string") and (.name | type == "string"))'
+          echo "${UNRESOLVED}" | jq -e 'type == "array" and all(.[]; (.file | type == "string") and (.dependents | type == "array"))'
+
+      - name: Run check-fabric-conflicts again to use the cache
+        id: check-conflicts-cached
+        uses: ./check-fabric-conflicts
+        with:
+          working-directory: scratch-pack
+          minecraft-version: "1.21.1"
+          loader: fabric
+
+      - name: Check the cached run gives the same result
+        env:
+          FIRST_FIXES: ${{ steps.check-conflicts.outputs.fixes }}
+          SECOND_FIXES: ${{ steps.check-conflicts-cached.outputs.fixes }}
+          FIRST_UNRESOLVED: ${{ steps.check-conflicts.outputs.unresolved }}
+          SECOND_UNRESOLVED: ${{ steps.check-conflicts-cached.outputs.unresolved }}
+        run: |
+          test -f "${RUNNER_TEMP}/check-fabric-conflicts-cache/mod-info.json"
+          test "${FIRST_FIXES}" = "${SECOND_FIXES}"
+          test "${FIRST_UNRESOLVED}" = "${SECOND_UNRESOLVED}"
 
       - name: Run packwiz-install-versions to pin Sodium back to the known-old version
         uses: ./packwiz-install-versions

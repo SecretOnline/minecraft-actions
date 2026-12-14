@@ -1,11 +1,14 @@
 name: Check Fabric mod conflicts
 description: >-
   Scans every installed Fabric mod's fabric.mod.json depends block against the pack's
-  currently installed mods, and for any mod that fails a dependent's declared version
-  range, searches that mod's Modrinth version history (newest first) for the newest
-  version that satisfies every declared range against it. Does not adjust a dependent's
-  own version - only the flagged dependency's - so a conflict caused by a dependent's own
-  fresh update to a version with a different requirement may not be resolvable (see README).
+  currently installed mods, comparing versions the way Fabric Loader does. For any mod that
+  fails a dependent's declared range, checks that mod's newest Modrinth versions and picks
+  the highest one that satisfies every declared range and whose own requirements are met
+  by the installed mods and the pack's Fabric Loader version. Only release versions are
+  considered unless the installed version is a beta or alpha. Fixes are re-checked against
+  each other, and conflicts with no fix are reported in "unresolved" along with the
+  dependents that caused them, so the caller can fall back (e.g. revert those files).
+  Parsed fabric.mod.json data is cached between runs.
 
 inputs:
   working-directory:
@@ -18,17 +21,29 @@ inputs:
     description: Mod loader to filter candidate Modrinth versions by (e.g. fabric).
     required: true
   max-versions-to-search:
-    description: How many of a dependency's newest Modrinth versions to check before giving up.
+    description: >-
+      How many of a dependency's newest Modrinth versions (after filtering by release type)
+      to check. The highest matching version among them is chosen.
     default: "10"
 
 outputs:
-  has-conflicts:
-    description: Whether any fix was found.
-  conflicts:
+  has-fixes:
+    description: Whether any conflict has a fix in "fixes".
+  fixes:
     description: >-
-      JSON array of { platform, mod, version } triples, each a Modrinth project ID and
-      version ID to install to resolve a detected conflict. Suitable as-is for the
-      packwiz-install-versions action's "versions" input.
+      JSON array of { platform, mod, version, name }, each a Modrinth project ID and version
+      ID to install to resolve a detected conflict, plus the mod's display name. Suitable
+      as-is for the packwiz-install-versions action's "versions" input.
+  has-unresolved:
+    description: >-
+      Whether any conflict has no fix within max-versions-to-search, or had its fix dropped
+      for conflicting with another fix.
+  unresolved:
+    description: >-
+      JSON array of { name, file, mod, installedVersion, dependents: [{ name, file, range }] }
+      for each conflict with no fix. "file" is the mod's .pw.toml path (prefixed with
+      working-directory), and "dependents" lists only the mods whose ranges the installed
+      version fails.
 
 runs:
   using: node24

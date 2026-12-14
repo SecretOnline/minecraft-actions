@@ -1,6 +1,6 @@
 # Packwiz install versions
 
-Pins a set of mods to specific Modrinth versions via `packwiz modrinth add --project-id <id> --version-id <id>`. A mechanical, reusable applier - it does no version selection of its own, taking exactly what it's told to install. Intended to be fed the `conflicts` output of [`check-fabric-conflicts`](../check-fabric-conflicts), but usable standalone for any manual version pin.
+Pins a set of mods to specific Modrinth versions via `packwiz modrinth add --project-id <id> --version-id <id>`. A mechanical, reusable applier - it does no version selection of its own, taking exactly what it's told to install. Intended to be fed the `fixes` output of [`check-fabric-conflicts`](../check-fabric-conflicts), but usable standalone for any manual version pin.
 
 ## Usage
 

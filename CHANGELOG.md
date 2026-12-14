@@ -16,6 +16,19 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.7.0 - 2026-12-14
+
+### Changed
+
+- `check-fabric-conflicts`:
+  - Renamed outputs `has-conflicts` → `has-fixes` and `conflicts` → `fixes`. Each fix now also has the mod's `name`.
+  - Added `has-unresolved` and `unresolved` outputs listing conflicts with no fix and the dependents that caused them.
+  - A candidate version is only chosen if its own requirements are met by the installed mods.
+  - Versions and ranges are compared the way Fabric Loader does instead of with npm semver.
+  - Dependencies on ids a mod `provides` are checked against that mod.
+  - The highest matching version is chosen, and it must also fit the pack's Fabric Loader version and the other fixes.
+  - Parsed `fabric.mod.json` data is cached between runs.
+
 ## v2.6.0 - 2026-12-13
 
 ### Added

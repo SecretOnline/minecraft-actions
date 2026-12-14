@@ -1,38 +1,45 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import * as core from "@actions/core";
 import * as tc from "@actions/tool-cache";
+import { parse as parseToml } from "smol-toml";
+import { tryRestoreCache, trySaveCache } from "../lib/cache.js";
 import { downloadToFile } from "../lib/download.js";
-import { parseFabricModJson } from "../lib/loaders/fabric.js";
-import { listProjectVersions, type ModrinthVersion } from "../lib/modrinth/modrinthVersions.js";
-import { parsePackwizModToml, type PackwizModEntry } from "../lib/packwiz/packwizToml.js";
-import { versionSatisfiesAllRanges } from "../lib/version/semverRange.js";
+import { type FabricModInfo, parseFabricModJson } from "../lib/loaders/fabric.js";
+import { type InstalledFabricMod, resolveFabricConflicts } from "../lib/loaders/fabricConflicts.js";
+import { FabricModInfoCache } from "../lib/loaders/fabricModInfoCache.js";
+import { listProjectVersions } from "../lib/modrinth/modrinthVersions.js";
+import { parsePackwizModToml } from "../lib/packwiz/packwizToml.js";
 import { resolveUserAgent } from "../lib/userAgent.js";
 
-export interface ConflictFix {
-  platform: "modrinth";
-  mod: string;
-  version: string;
-}
-
-/** Downloads a jar and extracts its fabric.mod.json content, or undefined if it isn't a Fabric mod. */
-async function readFabricModJsonFromJar(url: string, userAgent: string): Promise<string | undefined> {
+async function readFabricModInfoFromJar(url: string, userAgent: string): Promise<FabricModInfo | undefined> {
   const tempDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "check-fabric-conflicts-"));
   try {
     const jarPath = join(tempDir, "mod.jar");
     await downloadToFile(url, userAgent, jarPath);
-    const extractDir = join(tempDir, "extracted");
-    await tc.extractZip(jarPath, extractDir);
-    const fabricModJsonPath = join(extractDir, "fabric.mod.json");
+    const extractDir = await tc.extractZip(jarPath, join(tempDir, "extracted"));
+    let content: string;
     try {
-      return readFileSync(fabricModJsonPath, "utf8");
+      content = readFileSync(join(extractDir, "fabric.mod.json"), "utf8");
     } catch {
       return undefined;
     }
+    return parseFabricModJson(content);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
+}
+
+function readLoaderEnvironment(workingDirectory: string): Record<string, string> {
+  const packToml = join(workingDirectory, "pack.toml");
+  if (!existsSync(packToml)) {
+    return {};
+  }
+  const parsed = parseToml(readFileSync(packToml, "utf8")) as { versions?: { fabric?: unknown } };
+  const fabric = parsed.versions?.fabric;
+  return typeof fabric === "string" ? { fabricloader: fabric } : {};
 }
 
 async function run(): Promise<void> {
@@ -42,100 +49,98 @@ async function run(): Promise<void> {
   const maxVersionsToSearch = Number(core.getInput("max-versions-to-search") || "10");
   const userAgent = resolveUserAgent("check-fabric-conflicts");
 
-  const modsDir = join(workingDirectory, "mods");
-  const tomlFiles = readdirSync(modsDir).filter((name) => name.endsWith(".pw.toml"));
+  const cacheDir = join(process.env.RUNNER_TEMP || tmpdir(), "check-fabric-conflicts-cache");
+  const cachePath = join(cacheDir, "mod-info.json");
+  const cacheKeyPrefix = `check-fabric-conflicts-v3-${createHash("sha256").update(resolve(workingDirectory)).digest("hex").slice(0, 12)}-`;
 
-  core.startGroup("Reading installed mods");
-  const modEntries: PackwizModEntry[] = [];
-  for (const filename of tomlFiles) {
-    const content = readFileSync(join(modsDir, filename), "utf8");
-    const entry = parsePackwizModToml(content);
-    if (entry) {
-      modEntries.push(entry);
-    }
-  }
-  core.info(`Found ${modEntries.length} Modrinth-tracked mod(s) out of ${tomlFiles.length} toml file(s)`);
+  core.startGroup("Restoring fabric.mod.json cache");
+  await tryRestoreCache([cacheDir], `${cacheKeyPrefix}restore`, [cacheKeyPrefix]);
+  const modInfoCache = new FabricModInfoCache(cachePath);
   core.endGroup();
 
-  core.startGroup("Downloading installed jars and reading fabric.mod.json");
-  interface InstalledMod {
-    entry: PackwizModEntry;
-    version: string;
-    depends: Record<string, string>;
+  try {
+    await checkConflicts(workingDirectory, minecraftVersion, loader, maxVersionsToSearch, userAgent, modInfoCache);
+  } finally {
+    if (modInfoCache.changed()) {
+      core.startGroup("Saving fabric.mod.json cache");
+      try {
+        modInfoCache.write();
+        await trySaveCache([cacheDir], `${cacheKeyPrefix}${modInfoCache.contentKey()}`);
+      } catch (error) {
+        core.warning(`Could not save the fabric.mod.json cache: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      core.endGroup();
+    }
   }
-  const installed = new Map<string, InstalledMod>();
-  for (const entry of modEntries) {
-    const fabricModJson = await readFabricModJsonFromJar(entry.url, userAgent);
-    if (!fabricModJson) {
+}
+
+async function checkConflicts(
+  workingDirectory: string,
+  minecraftVersion: string,
+  loader: string,
+  maxVersionsToSearch: number,
+  userAgent: string,
+  modInfoCache: FabricModInfoCache,
+): Promise<void> {
+  const readModInfo = (url: string) => modInfoCache.get(url, (u) => readFabricModInfoFromJar(u, userAgent));
+
+  const modsDir = join(workingDirectory, "mods");
+  const tomlFiles = readdirSync(modsDir)
+    .filter((name) => name.endsWith(".pw.toml"))
+    .sort();
+
+  core.startGroup("Reading installed mods");
+  const mods: InstalledFabricMod[] = [];
+  for (const filename of tomlFiles) {
+    const file = join(modsDir, filename);
+    const entry = parsePackwizModToml(readFileSync(file, "utf8"));
+    if (!entry) {
+      continue;
+    }
+    const info = await readModInfo(entry.url);
+    if (!info) {
       core.info(`Skipping ${entry.name} (not a Fabric mod)`);
       continue;
     }
-    const info = parseFabricModJson(fabricModJson);
-    installed.set(info.id, { entry, version: info.version, depends: info.depends });
+    mods.push({ name: entry.name, file, projectId: entry.trackedId, versionId: entry.trackedVersionId, info });
   }
+  core.info(`Read ${mods.length} Fabric mod(s) out of ${tomlFiles.length} toml file(s)`);
   core.endGroup();
-
-  const dependedOnBy = new Map<string, string[]>();
-  for (const { depends } of installed.values()) {
-    for (const [dependencyId, range] of Object.entries(depends)) {
-      if (!installed.has(dependencyId)) {
-        continue; // Dependency isn't installed in this pack - nothing to check.
-      }
-      const ranges = dependedOnBy.get(dependencyId) ?? [];
-      ranges.push(range);
-      dependedOnBy.set(dependencyId, ranges);
-    }
-  }
 
   core.startGroup("Checking declared dependency ranges");
-  const conflicts: ConflictFix[] = [];
-  for (const [dependencyId, ranges] of dependedOnBy) {
-    const target = installed.get(dependencyId);
-    if (!target) {
-      continue;
-    }
-
-    if (versionSatisfiesAllRanges(target.version, ranges)) {
-      continue;
-    }
-
-    core.info(`${target.entry.name} (${target.version}) does not satisfy declared range(s): ${ranges.join(", ")}`);
-
-    const candidates: ModrinthVersion[] = await listProjectVersions(
-      target.entry.trackedId,
-      { gameVersions: [minecraftVersion], loaders: [loader] },
-      userAgent,
-    );
-
-    let fixed = false;
-    for (const candidate of candidates.slice(0, maxVersionsToSearch)) {
-      const file = candidate.files.find((f) => f.primary) ?? candidate.files[0];
-      if (!file) {
-        continue;
-      }
-      const candidateFabricModJson = await readFabricModJsonFromJar(file.url, userAgent);
-      if (!candidateFabricModJson) {
-        continue;
-      }
-      const candidateInfo = parseFabricModJson(candidateFabricModJson);
-      if (versionSatisfiesAllRanges(candidateInfo.version, ranges)) {
-        core.info(`Found compatible version ${candidateInfo.version} (${candidate.id}) for ${target.entry.name}`);
-        conflicts.push({ platform: "modrinth", mod: target.entry.trackedId, version: candidate.id });
-        fixed = true;
-        break;
-      }
-    }
-
-    if (!fixed) {
-      core.warning(
-        `No version of ${target.entry.name} within the first ${maxVersionsToSearch} Modrinth version(s) satisfies all declared ranges (${ranges.join(", ")}). Leaving it as-is.`,
-      );
-    }
-  }
+  const { fixes, unresolved } = await resolveFabricConflicts(
+    mods,
+    {
+      listCandidates: async (projectId) => {
+        const versions = await listProjectVersions(
+          projectId,
+          { gameVersions: [minecraftVersion], loaders: [loader] },
+          userAgent,
+        );
+        return versions.flatMap((version) => {
+          const file = version.files.find((f) => f.primary) ?? version.files[0];
+          return file ? [{ id: version.id, versionType: version.versionType, fileUrl: file.url }] : [];
+        });
+      },
+      readModInfo,
+      log: (message) => core.info(message),
+    },
+    { maxVersionsToSearch, environment: readLoaderEnvironment(workingDirectory) },
+  );
   core.endGroup();
 
-  core.setOutput("has-conflicts", String(conflicts.length > 0));
-  core.setOutput("conflicts", JSON.stringify(conflicts));
+  for (const conflict of unresolved) {
+    core.warning(
+      `No version of ${conflict.name} within the first ${maxVersionsToSearch} Modrinth version(s) satisfies ${conflict.dependents
+        .map((d) => `${d.name} (${d.range})`)
+        .join(", ")}`,
+    );
+  }
+
+  core.setOutput("has-fixes", String(fixes.length > 0));
+  core.setOutput("fixes", JSON.stringify(fixes));
+  core.setOutput("has-unresolved", String(unresolved.length > 0));
+  core.setOutput("unresolved", JSON.stringify(unresolved));
 }
 
 run().catch((error: unknown) => {
