@@ -16,6 +16,16 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.10.0 - 2026-12-20
+
+### Added
+
+- `install-modrinth-mods` action. Installs Modrinth mods and their required dependencies into one or more directories, checking each file's hash.
+
+### Removed
+
+- `get-latest-mod-version` action. Use `install-modrinth-mods` instead.
+
 ## v2.9.0 - 2026-12-19
 
 ### Added

@@ -4,6 +4,15 @@ export interface ModrinthVersionFile {
   url: string;
   filename: string;
   primary: boolean;
+  sha1: string;
+}
+
+export type ModrinthDependencyType = "required" | "optional" | "incompatible" | "embedded";
+
+export interface ModrinthDependency {
+  projectId: string | null;
+  versionId: string | null;
+  dependencyType: ModrinthDependencyType;
 }
 
 export type ModrinthVersionType = "release" | "beta" | "alpha";
@@ -17,6 +26,7 @@ export interface ModrinthVersion {
   gameVersions: string[];
   loaders: string[];
   files: ModrinthVersionFile[];
+  dependencies: ModrinthDependency[];
 }
 
 interface ModrinthVersionApiShape {
@@ -27,7 +37,8 @@ interface ModrinthVersionApiShape {
   date_published: string;
   game_versions: string[];
   loaders: string[];
-  files: { url: string; filename: string; primary: boolean }[];
+  files: { url: string; filename: string; primary: boolean; hashes: { sha1: string } }[];
+  dependencies: { project_id: string | null; version_id: string | null; dependency_type: ModrinthDependencyType }[];
 }
 
 export function mapModrinthVersion(raw: ModrinthVersionApiShape): ModrinthVersion {
@@ -39,7 +50,17 @@ export function mapModrinthVersion(raw: ModrinthVersionApiShape): ModrinthVersio
     datePublished: raw.date_published,
     gameVersions: raw.game_versions,
     loaders: raw.loaders,
-    files: raw.files.map((file) => ({ url: file.url, filename: file.filename, primary: file.primary })),
+    files: raw.files.map((file) => ({
+      url: file.url,
+      filename: file.filename,
+      primary: file.primary,
+      sha1: file.hashes.sha1,
+    })),
+    dependencies: raw.dependencies.map((dependency) => ({
+      projectId: dependency.project_id,
+      versionId: dependency.version_id,
+      dependencyType: dependency.dependency_type,
+    })),
   };
 }
 
@@ -73,4 +94,13 @@ export async function listProjectVersions(
   }
   const raw = (await response.json()) as ModrinthVersionApiShape[];
   return raw.map(mapModrinthVersion);
+}
+
+export async function getVersion(versionId: string, userAgent: string): Promise<ModrinthVersion> {
+  const url = `${API_BASE}/version/${encodeURIComponent(versionId)}`;
+  const response = await fetch(url, { headers: { "User-Agent": userAgent } });
+  if (!response.ok) {
+    throw new Error(`Request to ${url} failed with status ${response.status}`);
+  }
+  return mapModrinthVersion((await response.json()) as ModrinthVersionApiShape);
 }

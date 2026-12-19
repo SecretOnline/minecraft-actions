@@ -207,23 +207,17 @@ jobs:
             cp "$mod_file" client/mods/
           done
 
-      - name: Find Fabric API
-        id: fabric-api
-        if: matrix.loader == 'fabric'
-        uses: $/get-latest-mod-version
-        with:
-          minecraft-version: ${{ matrix.versions.minecraft-version }}
-          mod-id: P7dR8mSH
-          loader: fabric
-          allow-pre-release: true
-
       - name: Install Fabric API
         if: matrix.loader == 'fabric'
-        env:
-          FABRIC_API_URL: ${{ steps.fabric-api.outputs.file-url }}
-        run: |
-          curl -sSfL -o server/mods/fabric-api.jar "$FABRIC_API_URL"
-          cp server/mods/fabric-api.jar client/mods/fabric-api.jar
+        uses: $/install-modrinth-mods
+        with:
+          mods: P7dR8mSH
+          minecraft-version: ${{ matrix.versions.minecraft-version }}
+          loader: fabric
+          allow-pre-release: true
+          directories: |
+            server/mods
+            client/mods
 
       - name: Run server
         uses: $/run-mc-server
