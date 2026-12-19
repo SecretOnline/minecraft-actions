@@ -1,0 +1,103 @@
+name: Pack build
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: Directory containing project.json
+        type: string
+        default: "."
+      pack-directory:
+        description: Directory with the pack's contents, relative to `directory`
+        type: string
+        default: pack
+      version:
+        description: >-
+          Pack version without the leading "v". Also set in fabric.mod.json and
+          META-INF/neoforge.mods.toml if present.
+        type: string
+        default: ""
+      file-name:
+        description: File name of the built zip or jar.
+        type: string
+        default: ""
+      check-pack:
+        description: Run check-pack first.
+        type: boolean
+        default: true
+      artifact-name:
+        description: Name of the uploaded artifact
+        type: string
+        default: pack
+    outputs:
+      file-name:
+        description: File name of the zip or jar inside the artifact
+        value: ${{ jobs.build.outputs.file-name }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      file-name: ${{ steps.zip.outputs.file-name }}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check pack
+        if: inputs.check-pack
+        uses: $/check-pack
+        with:
+          pack-directory: ${{ inputs.directory }}/${{ inputs.pack-directory }}
+
+      - name: Set mod version
+        if: inputs.version != ''
+        env:
+          PACK_DIRECTORY: ${{ inputs.directory }}/${{ inputs.pack-directory }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          fabric="${PACK_DIRECTORY}/fabric.mod.json"
+          if [ -f "$fabric" ]; then
+            jq --arg version "$VERSION" '.version = $version' "$fabric" > "${RUNNER_TEMP}/fabric.mod.json"
+            mv "${RUNNER_TEMP}/fabric.mod.json" "$fabric"
+          fi
+
+          neoforge="${PACK_DIRECTORY}/META-INF/neoforge.mods.toml"
+          if [ -f "$neoforge" ]; then
+            sed -i -E "s/^version[[:space:]]*=.*/version = \"${VERSION}\"/" "$neoforge"
+          fi
+
+      - name: Build zip
+        id: zip
+        env:
+          PROJECT_JSON: ${{ inputs.directory }}/project.json
+          PACK_DIRECTORY: ${{ inputs.directory }}/${{ inputs.pack-directory }}
+          VERSION: ${{ inputs.version }}
+          FILE_NAME: ${{ inputs.file-name }}
+        run: |
+          if [ -n "$FILE_NAME" ]; then
+            file_name="$FILE_NAME"
+          else
+            name=$(jq -r '.name' "$PROJECT_JSON" | tr -d ' ')
+            file_name="${name}${VERSION:+-v${VERSION}}.zip"
+          fi
+
+          (cd "$PACK_DIRECTORY" && zip -r -X "${GITHUB_WORKSPACE}/${file_name}" . -x '.*' '*/.*')
+          echo "file-name=${file_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ steps.zip.outputs.file-name }}
+          if-no-files-found: error

@@ -1,0 +1,57 @@
+name: Packwiz fix Fabric conflicts
+description: >-
+  Finds and fixes conflicts between the Fabric mods in a packwiz pack, editing the pack in
+  place. A mod conflicts if its version is outside a range another installed mod depends
+  on, or inside a range another installed mod breaks, compared the way Fabric Loader does.
+  For each conflicting mod it checks that mod's newest Modrinth versions and installs the
+  highest one that satisfies every declared range and whose own requirements are met by the
+  installed mods and the pack's Fabric Loader version. Only release versions are considered
+  unless the installed version is a beta or alpha. If no version fits, the mod and the mods
+  whose ranges it fails are reverted to their versions in HEAD (or deleted if they aren't
+  in HEAD). It then runs packwiz refresh and checks again, repeating until nothing
+  conflicts, so a revert that exposes another conflict is handled too. Conflicts that
+  reverting can't change because they're already in HEAD are left as-is and reported.
+  Needs packwiz on the PATH and must run inside the git checkout of the pack. Parsed
+  fabric.mod.json data is cached between runs.
+
+inputs:
+  working-directory:
+    description: Pack directory containing pack.toml and a mods/ subdirectory of *.pw.toml files.
+    default: "."
+  minecraft-version:
+    description: Minecraft version to filter candidate Modrinth versions by.
+    required: true
+  loader:
+    description: Mod loader to filter candidate Modrinth versions by (e.g. fabric).
+    required: true
+  max-versions-to-search:
+    description: >-
+      How many of a mod's newest Modrinth versions (after filtering by release type) to
+      check when looking for a fix. The highest matching version among them is chosen.
+    default: "10"
+
+outputs:
+  has-changes:
+    description: Whether the action installed a fix or reverted a mod.
+  fixes:
+    description: >-
+      JSON array of { platform, mod, version, name, file } for each mod the action installed
+      a different version of and kept: a Modrinth project ID and version ID, the mod's
+      display name and its .pw.toml path (prefixed with working-directory).
+  reverted:
+    description: >-
+      JSON array of { name, file, reason } for each mod the action reverted to its version in
+      HEAD, or deleted if it wasn't in HEAD. "reason" is a plain-text description of the
+      conflict that caused it.
+  has-unresolved:
+    description: Whether conflicts remain that are also present in HEAD.
+  unresolved:
+    description: >-
+      JSON array of { name, file, mod, installedVersion, dependents: [{ name, file, relation, range }] }
+      for each conflict left as-is because reverting couldn't change it. "dependents" lists
+      only the mods whose ranges the installed version fails, with "relation" set to
+      "depends" or "breaks".
+
+runs:
+  using: node24
+  main: dist/index.js
