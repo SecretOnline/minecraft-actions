@@ -3,6 +3,11 @@ name: Pack update game versions
 on:
   workflow_call:
     inputs:
+      directory:
+        description: Directory containing project.json
+        required: false
+        type: string
+        default: "."
       dry-run:
         description: Dry run
         required: false
@@ -35,6 +40,7 @@ jobs:
       - name: Update game versions
         uses: $/update-pack-game-versions
         with:
+          project-json: ${{ inputs.directory }}/project.json
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
           dry-run: ${{ inputs.dry-run }}

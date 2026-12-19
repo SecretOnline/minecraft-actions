@@ -1,12 +1,12 @@
 # Update pack game versions
 
-Adds new Minecraft releases to a resource pack's latest release on Modrinth and CurseForge. It's for packs that keep working across game versions, where a new Minecraft release shouldn't need a new pack version.
+Adds new Minecraft releases to a resource pack's (or data-only mod's) latest release on Modrinth and CurseForge. It's for packs that keep working across game versions, where a new Minecraft release shouldn't need a new pack version.
 
 How it decides what to change:
 
 1. Takes the latest release version on Modrinth.
 2. Adds every full Minecraft release newer than the newest version it lists, so releases between runs aren't missed. Snapshots, pre-releases and release candidates are never added.
-3. Finds the CurseForge file with the same file name and sets its versions to match the Modrinth list. CurseForge replaces a file's whole list on update, so anything CurseForge has that Modrinth doesn't is removed.
+3. Finds the CurseForge file with the same file name and sets its versions to match the Modrinth list. CurseForge replaces a file's whole list on update, so anything CurseForge has that Modrinth doesn't, other than loaders, is removed.
 
 Every game version is checked against CurseForge before either site changes. If CurseForge doesn't have a new Minecraft version yet, the action fails and changes nothing, and the next scheduled run tries again.
 

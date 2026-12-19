@@ -16,6 +16,20 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.9.0 - 2026-12-19
+
+### Added
+
+- Pack workflows support data-only mods and multiple projects per repo:
+  - `pack-build.yml`: `directory`, `file-name`, `check-pack` and `artifact-name` inputs. Sets the mod version in `fabric.mod.json` and `neoforge.mods.toml` (if present).
+  - `pack-release.yml`: `directory`, `file-name`, `check-pack`, `loaders` and `tag-prefix` inputs.
+  - `pack-update-game-versions.yml`: `directory` input.
+- `publish-pack`: `loaders` input.
+
+### Fixed
+
+- `update-pack-game-versions` keeps loaders on CurseForge.
+
 ## v2.8.1 - 2026-12-19
 
 ### Changed

@@ -73,6 +73,28 @@ export function resolveMinecraftVersionIds(
   return { ids, missing };
 }
 
+// CurseForge resource packs have no loader, so Modrinth's "minecraft" loader is left out.
+export function resolveLoaderVersionIds(
+  types: CurseforgeGameVersionType[],
+  versions: CurseforgeGameVersion[],
+  loaders: string[],
+): ResolvedGameVersions {
+  const loaderTypeIds = new Set(types.filter((type) => type.slug === "modloader").map((type) => type.id));
+  const ids: number[] = [];
+  const missing: string[] = [];
+  for (const loader of loaders.filter((name) => name.toLowerCase() !== "minecraft")) {
+    const match = versions.find(
+      (version) => loaderTypeIds.has(version.gameVersionTypeID) && version.name.toLowerCase() === loader.toLowerCase(),
+    );
+    if (match) {
+      ids.push(match.id);
+    } else {
+      missing.push(loader);
+    }
+  }
+  return { ids, missing };
+}
+
 export async function uploadFile(
   projectId: number,
   file: { name: string; bytes: Buffer },

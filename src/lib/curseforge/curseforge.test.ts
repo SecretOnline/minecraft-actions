@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { type CurseforgeGameVersion, type CurseforgeGameVersionType, resolveMinecraftVersionIds } from "./curseforge.js";
+import {
+  type CurseforgeGameVersion,
+  type CurseforgeGameVersionType,
+  resolveLoaderVersionIds,
+  resolveMinecraftVersionIds,
+} from "./curseforge.js";
 
 function loadFixture<T>(name: string): T {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../../../test/fixtures/${name}`, import.meta.url)), "utf8")) as T;
@@ -29,5 +34,19 @@ describe("resolveMinecraftVersionIds", () => {
   it("reports names that have no Minecraft version", () => {
     const result = resolveMinecraftVersionIds(types, versions, ["26.4", "26.5"]);
     expect(result).toEqual({ ids: [17552], missing: ["26.5"] });
+  });
+});
+
+describe("resolveLoaderVersionIds", () => {
+  it("resolves Modrinth loader names case-insensitively", () => {
+    expect(resolveLoaderVersionIds(types, versions, ["fabric", "neoforge"])).toEqual({ ids: [7499, 10150], missing: [] });
+  });
+
+  it("leaves out the minecraft loader used by resource packs", () => {
+    expect(resolveLoaderVersionIds(types, versions, ["minecraft"])).toEqual({ ids: [], missing: [] });
+  });
+
+  it("reports loaders CurseForge doesn't have", () => {
+    expect(resolveLoaderVersionIds(types, versions, ["fabric", "rift"])).toEqual({ ids: [7499], missing: ["rift"] });
   });
 });

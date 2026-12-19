@@ -4,6 +4,7 @@ import {
   fetchGameVersions,
   fetchGameVersionTypes,
   listProjectFiles,
+  resolveLoaderVersionIds,
   resolveMinecraftVersionIds,
   updateFileGameVersions,
 } from "../lib/curseforge/curseforge.js";
@@ -52,7 +53,8 @@ async function run(): Promise<void> {
       `No approved CurseForge file named ${primaryFile?.filename} in project ${ids.curseforge}. It may still be in review.`,
     );
   }
-  const curseforgeNeedsUpdate = !sameVersions(curseforgeFile.gameVersions, gameVersions);
+  const curseforgeLoaders = latest.loaders.filter((loader) => loader.toLowerCase() !== "minecraft");
+  const curseforgeNeedsUpdate = !sameVersions(curseforgeFile.gameVersions, [...gameVersions, ...curseforgeLoaders]);
   core.info(`CurseForge file ${curseforgeFile.id} is listed for ${curseforgeFile.gameVersions.join(", ")}`);
 
   core.setOutput("added-versions", JSON.stringify(newReleases));
@@ -67,15 +69,17 @@ async function run(): Promise<void> {
 
   let curseforgeIds: number[] | undefined;
   if (curseforgeToken) {
-    const resolved = resolveMinecraftVersionIds(
-      await fetchGameVersionTypes(curseforgeToken, userAgent),
-      await fetchGameVersions(curseforgeToken, userAgent),
-      gameVersions,
-    );
-    if (resolved.missing.length > 0) {
-      throw new Error(`CurseForge doesn't have these game versions yet: ${resolved.missing.join(", ")}`);
+    const types = await fetchGameVersionTypes(curseforgeToken, userAgent);
+    const versions = await fetchGameVersions(curseforgeToken, userAgent);
+    const minecraft = resolveMinecraftVersionIds(types, versions, gameVersions);
+    if (minecraft.missing.length > 0) {
+      throw new Error(`CurseForge doesn't have these game versions yet: ${minecraft.missing.join(", ")}`);
     }
-    curseforgeIds = resolved.ids;
+    const loaders = resolveLoaderVersionIds(types, versions, curseforgeLoaders);
+    if (loaders.missing.length > 0) {
+      throw new Error(`CurseForge doesn't have these loaders: ${loaders.missing.join(", ")}`);
+    }
+    curseforgeIds = [...minecraft.ids, ...loaders.ids];
   } else {
     core.warning("No curseforge-token given, so CurseForge game version IDs weren't checked");
   }

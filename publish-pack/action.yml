@@ -1,10 +1,10 @@
 name: Publish pack
 description: >-
-  Publishes a resource pack zip to Modrinth and CurseForge as a new release version.
+  Publishes a resource pack zip or data-only mod jar to Modrinth and CurseForge as a new release version.
 
 inputs:
   file:
-    description: Path to the pack zip.
+    description: Path to the pack zip or mod jar.
     required: true
   version:
     description: >-
@@ -20,6 +20,10 @@ inputs:
     description: Markdown changelog for the version.
     required: false
     default: ""
+  loaders:
+    description: Modrinth loaders, separated by spaces, commas or newlines.
+    required: false
+    default: minecraft
   project-json:
     description: >-
       Path to the project.json file with the pack's "name", "modrinth-id" and

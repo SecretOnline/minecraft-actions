@@ -15,11 +15,36 @@ on:
         description: Confirm to release.
         required: true
         type: boolean
+      directory:
+        description: Directory containing project.json and CHANGELOG.md.
+        required: false
+        type: string
+        default: "."
       pack-directory:
-        description: Directory containing pack.mcmeta.
+        description: Directory with the pack's contents, relative to `directory`.
         required: false
         type: string
         default: pack
+      file-name:
+        description: File name of the built zip or jar.
+        required: false
+        type: string
+        default: ""
+      check-pack:
+        description: Run check-pack before building.
+        required: false
+        type: boolean
+        default: true
+      loaders:
+        description: Modrinth loaders, separated by spaces.
+        required: false
+        type: string
+        default: minecraft
+      tag-prefix:
+        description: Prefix for the git tag.
+        required: false
+        type: string
+        default: ""
     secrets:
       MODRINTH_TOKEN:
         required: true
@@ -37,8 +62,11 @@ jobs:
       contents: read
     uses: $/.github/workflows/pack-build.yml
     with:
+      directory: ${{ inputs.directory }}
       pack-directory: ${{ inputs.pack-directory }}
       version: ${{ inputs.version }}
+      file-name: ${{ inputs.file-name }}
+      check-pack: ${{ inputs.check-pack }}
 
   release:
     name: Release
@@ -70,12 +98,12 @@ jobs:
         with:
           command: query
           version: v${{ inputs.version }}
-          changelog: CHANGELOG.md
+          changelog: ${{ inputs.directory }}/CHANGELOG.md
 
       - name: Check GitHub release doesn't exist
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ inputs.version }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::GitHub release $TAG already exists"
@@ -87,11 +115,13 @@ jobs:
         if: inputs.is-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ inputs.version }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
           FILE_NAME: ${{ needs.build.outputs.file-name }}
           RELEASE_NOTES: ${{ steps.changelog.outputs.release-notes }}
+          PROJECT_JSON: ${{ inputs.directory }}/project.json
+          VERSION: ${{ inputs.version }}
         run: |
-          name="$(jq -r '.name' project.json) ${TAG}"
+          name="$(jq -r '.name' "$PROJECT_JSON") v${VERSION}"
           printf '%s\n' "$RELEASE_NOTES" > release-notes.md
           gh release create "$TAG" "$FILE_NAME" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$name" --notes-file release-notes.md
 
@@ -102,6 +132,8 @@ jobs:
           file: ${{ needs.build.outputs.file-name }}
           version: ${{ inputs.version }}
           game-versions: ${{ inputs.game-versions }}
+          loaders: ${{ inputs.loaders }}
+          project-json: ${{ inputs.directory }}/project.json
           changelog: ${{ steps.changelog.outputs.release-notes }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -111,19 +143,21 @@ jobs:
         if: inputs.is-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ inputs.version }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
       - name: Delete draft GitHub release
         if: failure() && steps.draft-release.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ inputs.version }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
         run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
 
       - name: Read Discord colour
         id: discord
-        run: echo "color=$(jq -r '.["discord-color"] // ""' project.json)" >> "$GITHUB_OUTPUT"
+        env:
+          PROJECT_JSON: ${{ inputs.directory }}/project.json
+        run: echo "color=$(jq -r '.["discord-color"] // ""' "$PROJECT_JSON")" >> "$GITHUB_OUTPUT"
 
       - name: Announce on Discord
         if: env.HAS_DISCORD_WEBHOOK == 'true' || !inputs.is-release

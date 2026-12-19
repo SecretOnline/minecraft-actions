@@ -172,5 +172,29 @@
     "gameVersionTypeID": 1,
     "name": "26.4",
     "slug": "26-4"
+  },
+  {
+    "id": 7498,
+    "gameVersionTypeID": 68441,
+    "name": "Forge",
+    "slug": "forge"
+  },
+  {
+    "id": 7499,
+    "gameVersionTypeID": 68441,
+    "name": "Fabric",
+    "slug": "fabric"
+  },
+  {
+    "id": 9153,
+    "gameVersionTypeID": 68441,
+    "name": "Quilt",
+    "slug": "quilt"
+  },
+  {
+    "id": 10150,
+    "gameVersionTypeID": 68441,
+    "name": "NeoForge",
+    "slug": "neoforge"
   }
 ]

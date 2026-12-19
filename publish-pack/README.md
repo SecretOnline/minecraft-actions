@@ -1,12 +1,13 @@
 # Publish pack
 
-Publishes a resource pack zip to Modrinth and CurseForge as a new release.
+Publishes a resource pack zip, or a mod jar that only contains data, to Modrinth and CurseForge as a new release.
 
 Nothing is uploaded until these all pass:
 
 - both tokens work
 - Modrinth doesn't already have the version number
 - Modrinth and CurseForge both know every game version
+- CurseForge knows every loader
 
 Then the upload order avoids leaving a version on one site but not the other:
 
@@ -46,10 +47,11 @@ CurseForge goes last because its API can't delete files. If step 3 fails, the ac
 
 | Name | Required | Default | Description |
 | --- | --- | --- | --- |
-| `file` | Yes | | Path to the pack zip. |
+| `file` | Yes | | Path to the pack zip or mod jar. |
 | `version` | Yes | | Pack version without the `v`, e.g. `1.2.0`. Becomes version number `v1.2.0` and display name `<name> v1.2.0`. |
 | `game-versions` | Yes | | Minecraft versions or ranges, separated by spaces or newlines: `[1.21.9,26.4]` (inclusive), `[26.2,)` (26.2 onwards), `[26.1,26.4)` (excludes 26.4) or `26.4`. Ranges only include full releases. |
 | `changelog` | No | | Markdown changelog. |
+| `loaders` | No | `minecraft` | Modrinth loaders, separated by spaces, commas or newlines. |
 | `project-json` | No | `project.json` | Path to the pack's `project.json`. |
 | `modrinth-token` | Yes | | Modrinth token that can create and edit versions. |
 | `curseforge-token` | Yes | | CurseForge API token. |
