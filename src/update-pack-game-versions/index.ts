@@ -21,7 +21,12 @@ function sameVersions(a: string[], b: string[]): boolean {
 
 async function run(): Promise<void> {
   const userAgent = resolveUserAgent("update-pack-game-versions");
-  const config = parseProjectConfig(JSON.parse(readFileSync(core.getInput("project-json", { required: true }), "utf8")));
+  const { ids } = parseProjectConfig(JSON.parse(readFileSync(core.getInput("project-json", { required: true }), "utf8")));
+  if (!ids) {
+    core.notice("No project IDs in project.json, skipping");
+    core.setOutput("added-versions", "[]");
+    return;
+  }
   const modrinthToken = core.getInput("modrinth-token");
   const curseforgeToken = core.getInput("curseforge-token");
   const dryRun = core.getBooleanInput("dry-run");
@@ -29,9 +34,9 @@ async function run(): Promise<void> {
     throw new Error("modrinth-token and curseforge-token are required unless dry-run is set");
   }
 
-  const latest = (await listProjectVersions(config.modrinthId, {}, userAgent)).find((version) => version.versionType === "release");
+  const latest = (await listProjectVersions(ids.modrinth, {}, userAgent)).find((version) => version.versionType === "release");
   if (!latest) {
-    throw new Error(`Modrinth project ${config.modrinthId} has no release versions`);
+    throw new Error(`Modrinth project ${ids.modrinth} has no release versions`);
   }
   const primaryFile = latest.files.find((file) => file.primary) ?? latest.files[0];
   core.info(`Latest Modrinth release is ${latest.versionNumber} (${primaryFile?.filename}) for ${latest.gameVersions.join(", ")}`);
@@ -39,12 +44,12 @@ async function run(): Promise<void> {
   const newReleases = findNewReleases(await fetchVersionManifest(userAgent), latest.gameVersions);
   const gameVersions = [...latest.gameVersions, ...newReleases];
 
-  const curseforgeFile = (await listProjectFiles(config.curseforgeId, userAgent)).find(
+  const curseforgeFile = (await listProjectFiles(ids.curseforge, userAgent)).find(
     (file) => file.fileName === primaryFile?.filename,
   );
   if (!curseforgeFile) {
     throw new Error(
-      `No approved CurseForge file named ${primaryFile?.filename} in project ${config.curseforgeId}. It may still be in review.`,
+      `No approved CurseForge file named ${primaryFile?.filename} in project ${ids.curseforge}. It may still be in review.`,
     );
   }
   const curseforgeNeedsUpdate = !sameVersions(curseforgeFile.gameVersions, gameVersions);
@@ -85,7 +90,7 @@ async function run(): Promise<void> {
     core.info(`Added ${newReleases.join(", ")} to Modrinth version ${latest.versionNumber}`);
   }
   if (curseforgeNeedsUpdate && curseforgeIds) {
-    await updateFileGameVersions(config.curseforgeId, curseforgeFile.id, curseforgeIds, curseforgeToken, userAgent);
+    await updateFileGameVersions(ids.curseforge, curseforgeFile.id, curseforgeIds, curseforgeToken, userAgent);
     core.info(`Set CurseForge file ${curseforgeFile.id} to ${gameVersions.join(", ")}`);
   }
 }

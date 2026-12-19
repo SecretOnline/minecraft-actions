@@ -16,6 +16,12 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.8.1 - 2026-12-19
+
+### Changed
+
+- `project.json` in pack-based actions can leave out `modrinth-id` and `curseforge-id` for unpublished packs.
+
 ## v2.8.0 - 2026-12-14
 
 ### Changed

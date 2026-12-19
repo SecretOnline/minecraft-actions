@@ -298,6 +298,20 @@ jobs:
           test -n "${MODRINTH_VERSION_ID}"
           echo "${CURSEFORGE_FILE_ID}" | grep -Eq '^[0-9]+$'
 
+      - name: Run update-pack-game-versions against an unpublished pack
+        id: update-pack-game-versions-unpublished
+        uses: ./update-pack-game-versions
+        with:
+          project-json: test/fixtures/pack-project-unpublished.json
+
+      - name: Check update-pack-game-versions skipped the unpublished pack
+        env:
+          ADDED_VERSIONS: ${{ steps.update-pack-game-versions-unpublished.outputs.added-versions }}
+          MODRINTH_VERSION_ID: ${{ steps.update-pack-game-versions-unpublished.outputs.modrinth-version-id }}
+        run: |
+          test "${ADDED_VERSIONS}" = "[]"
+          test -z "${MODRINTH_VERSION_ID}"
+
       - name: Run announce-discord (dry run)
         uses: ./announce-discord
         with:

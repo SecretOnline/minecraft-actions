@@ -1,8 +1,16 @@
+export interface PackProjectIds {
+  modrinth: string;
+  curseforge: number;
+}
+
 export interface PackProjectConfig {
   name: string;
-  modrinthId: string;
-  curseforgeId: number;
+  ids: PackProjectIds | undefined;
   discordColor: string | undefined;
+}
+
+function isUnset(value: unknown, emptyValue: string | number): boolean {
+  return value === undefined || value === null || value === emptyValue;
 }
 
 export function parseProjectConfig(json: unknown): PackProjectConfig {
@@ -15,15 +23,21 @@ export function parseProjectConfig(json: unknown): PackProjectConfig {
   if (typeof name !== "string" || name.length === 0) {
     throw new Error('project.json is missing "name"');
   }
-  if (typeof modrinthId !== "string" || modrinthId.length === 0) {
-    throw new Error('project.json is missing "modrinth-id"');
+  const modrinthUnset = isUnset(modrinthId, "");
+  const curseforgeUnset = isUnset(curseforgeId, 0);
+  if (!modrinthUnset && typeof modrinthId !== "string") {
+    throw new Error('project.json "modrinth-id" must be a string');
   }
-  if (typeof curseforgeId !== "number" || !Number.isInteger(curseforgeId)) {
+  if (!curseforgeUnset && (typeof curseforgeId !== "number" || !Number.isInteger(curseforgeId))) {
     throw new Error('project.json "curseforge-id" must be a number');
+  }
+  if (modrinthUnset !== curseforgeUnset) {
+    throw new Error('project.json must have both "modrinth-id" and "curseforge-id", or neither');
   }
   if (discordColor !== undefined && (typeof discordColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(discordColor))) {
     throw new Error('project.json "discord-color" must be a "#RRGGBB" string');
   }
 
-  return { name, modrinthId, curseforgeId, discordColor };
+  const ids = modrinthUnset ? undefined : { modrinth: modrinthId as string, curseforge: curseforgeId as number };
+  return { name, ids, discordColor };
 }

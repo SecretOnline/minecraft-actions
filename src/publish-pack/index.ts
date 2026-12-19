@@ -23,6 +23,26 @@ import { describeVersionRange, resolveGameVersions } from "../lib/pack/gameVersi
 import { parseProjectConfig } from "../lib/pack/projectConfig.js";
 import { resolveUserAgent } from "../lib/userAgent.js";
 
+async function checkModrinthGameVersions(modrinth: ModrinthClient, gameVersions: string[]): Promise<void> {
+  const known = new Set(await listGameVersionTags(modrinth));
+  const unknown = gameVersions.filter((gameVersion) => !known.has(gameVersion));
+  if (unknown.length > 0) {
+    throw new Error(`Modrinth doesn't know these game versions: ${unknown.join(", ")}`);
+  }
+}
+
+async function resolveCurseforgeGameVersions(token: string, gameVersions: string[], userAgent: string): Promise<number[]> {
+  const resolved = resolveMinecraftVersionIds(
+    await fetchGameVersionTypes(token, userAgent),
+    await fetchGameVersions(token, userAgent),
+    gameVersions,
+  );
+  if (resolved.missing.length > 0) {
+    throw new Error(`CurseForge doesn't have these game versions yet: ${resolved.missing.join(", ")}`);
+  }
+  return resolved.ids;
+}
+
 async function run(): Promise<void> {
   const userAgent = resolveUserAgent("publish-pack");
   const filePath = core.getInput("file", { required: true });
@@ -34,38 +54,43 @@ async function run(): Promise<void> {
   const curseforgeToken = core.getInput("curseforge-token", { required: true });
   const dryRun = core.getBooleanInput("dry-run");
   const modrinth: ModrinthClient = { apiBase: core.getInput("modrinth-api-url", { required: true }), token: modrinthToken, userAgent };
+  const { ids } = config;
+
+  if (!ids && !dryRun) {
+    throw new Error("No project IDs in project.json, so only dry runs are allowed");
+  }
 
   const versionNumber = `v${version}`;
   const displayName = `${config.name} ${versionNumber}`;
   const file = { name: basename(filePath), bytes: readFileSync(filePath) };
   const versionRange = describeVersionRange(gameVersions);
+  core.setOutput("display-name", displayName);
+  core.setOutput("game-version-range", versionRange);
+
+  if (!ids) {
+    core.startGroup("Checking game versions");
+    await checkModrinthGameVersions(modrinth, gameVersions);
+    await resolveCurseforgeGameVersions(curseforgeToken, gameVersions, userAgent);
+    core.info(`Would publish ${file.name} as "${displayName}" for Minecraft ${gameVersions.join(", ")}`);
+    core.endGroup();
+    core.setOutput("icon-url", "");
+    core.info("Dry run: nothing was uploaded");
+    return;
+  }
 
   core.startGroup("Checking everything before uploading");
   core.info(`Modrinth token belongs to ${await getAuthenticatedUsername(modrinth)}`);
-  const project = await getProject(modrinth, config.modrinthId);
+  const project = await getProject(modrinth, ids.modrinth);
   const existing = await listOwnProjectVersions(modrinth, project.id);
   const clash = existing.find((existingVersion) => existingVersion.versionNumber === versionNumber);
   if (clash) {
     throw new Error(`Modrinth already has a version ${versionNumber} (${clash.id}, status ${clash.status})`);
   }
-  const knownModrinthVersions = new Set(await listGameVersionTags(modrinth));
-  const unknownOnModrinth = gameVersions.filter((gameVersion) => !knownModrinthVersions.has(gameVersion));
-  if (unknownOnModrinth.length > 0) {
-    throw new Error(`Modrinth doesn't know these game versions: ${unknownOnModrinth.join(", ")}`);
-  }
-  const curseforgeVersions = resolveMinecraftVersionIds(
-    await fetchGameVersionTypes(curseforgeToken, userAgent),
-    await fetchGameVersions(curseforgeToken, userAgent),
-    gameVersions,
-  );
-  if (curseforgeVersions.missing.length > 0) {
-    throw new Error(`CurseForge doesn't have these game versions yet: ${curseforgeVersions.missing.join(", ")}`);
-  }
+  await checkModrinthGameVersions(modrinth, gameVersions);
+  const curseforgeVersionIds = await resolveCurseforgeGameVersions(curseforgeToken, gameVersions, userAgent);
   core.info(`Publishing ${file.name} as "${displayName}" for Minecraft ${gameVersions.join(", ")}`);
   core.endGroup();
 
-  core.setOutput("display-name", displayName);
-  core.setOutput("game-version-range", versionRange);
   core.setOutput("icon-url", project.iconUrl ?? "");
 
   if (dryRun) {
@@ -92,9 +117,9 @@ async function run(): Promise<void> {
   let curseforgeFileId: number;
   try {
     curseforgeFileId = await uploadFile(
-      config.curseforgeId,
+      ids.curseforge,
       file,
-      { changelog, changelogType: "markdown", displayName, gameVersions: curseforgeVersions.ids, releaseType: "release" },
+      { changelog, changelogType: "markdown", displayName, gameVersions: curseforgeVersionIds, releaseType: "release" },
       curseforgeToken,
       userAgent,
     );
