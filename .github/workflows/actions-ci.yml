@@ -97,64 +97,6 @@ jobs:
         run: |
           echo "${TEST_MATRIX}" | jq -e 'length > 0'
 
-      - name: Run install-modrinth-mods against Sodium (release only)
-        id: install-sodium
-        uses: ./install-modrinth-mods
-        with:
-          mods: AANobbMI
-          minecraft-version: "1.21.1"
-          loader: fabric
-          directories: install-sodium
-
-      - name: Check install-modrinth-mods output (release only)
-        env:
-          FILES: ${{ steps.install-sodium.outputs.files }}
-        run: |
-          echo "${FILES}" | jq -e 'length == 1'
-          test -f "install-sodium/$(echo "${FILES}" | jq -r '.[0]')"
-
-      - name: Run install-modrinth-mods against Mod Menu (dependencies, two directories)
-        id: install-modmenu
-        uses: ./install-modrinth-mods
-        with:
-          mods: modmenu
-          minecraft-version: "26.3"
-          loader: fabric
-          directories: |
-            install-modmenu/server
-            install-modmenu/client
-
-      - name: Check install-modrinth-mods output (dependencies, two directories)
-        env:
-          FILES: ${{ steps.install-modmenu.outputs.files }}
-        run: |
-          echo "${FILES}" | jq -e 'length == 3'
-          echo "${FILES}" | jq -e 'any(startswith("fabric-api"))'
-          echo "${FILES}" | jq -e 'any(startswith("placeholder-api"))'
-          for file in $(echo "${FILES}" | jq -r '.[]'); do
-            test -f "install-modmenu/server/${file}"
-            test -f "install-modmenu/client/${file}"
-          done
-
-      - name: Run install-modrinth-mods against Mod Menu (pre-releases)
-        id: install-modmenu-pre-release
-        uses: ./install-modrinth-mods
-        with:
-          mods: modmenu
-          minecraft-version: "26.4"
-          loader: fabric
-          allow-pre-release: "true"
-          directories: install-modmenu-pre-release
-
-      - name: Check install-modrinth-mods output (pre-releases)
-        env:
-          FILES: ${{ steps.install-modmenu-pre-release.outputs.files }}
-        run: |
-          echo "${FILES}" | jq -e 'any(startswith("modmenu-"))'
-          for file in $(echo "${FILES}" | jq -r '.[]'); do
-            test -f "install-modmenu-pre-release/${file}"
-          done
-
       - name: Prepare gradle.properties for update-gradle-properties
         run: |
           cat > update-test.properties <<'EOF'
@@ -243,6 +185,82 @@ jobs:
           test -n "${FABRIC_API_VERSION}"
           test -n "${NEOFORGE_VERSION}"
           test -n "${NEOFORM_VERSION}"
+
+  test-install-modrinth-mods:
+    name: Install Modrinth Mods
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: .
+
+      - name: Run install-modrinth-mods against Sodium (release only)
+        id: install-sodium
+        uses: ./install-modrinth-mods
+        with:
+          mods: AANobbMI
+          minecraft-version: "1.21.1"
+          loader: fabric
+          directories: install-sodium
+
+      - name: Check install-modrinth-mods output (release only)
+        env:
+          FILES: ${{ steps.install-sodium.outputs.files }}
+        run: |
+          echo "${FILES}" | jq -e 'length == 1'
+          test -f "install-sodium/$(echo "${FILES}" | jq -r '.[0]')"
+
+      - name: Run install-modrinth-mods against Mod Menu (dependencies, two directories)
+        id: install-modmenu
+        uses: ./install-modrinth-mods
+        with:
+          mods: modmenu
+          minecraft-version: "26.3"
+          loader: fabric
+          directories: |
+            install-modmenu/server
+            install-modmenu/client
+
+      - name: Check install-modrinth-mods output (dependencies, two directories)
+        env:
+          FILES: ${{ steps.install-modmenu.outputs.files }}
+        run: |
+          echo "${FILES}" | jq -e 'length == 3'
+          echo "${FILES}" | jq -e 'any(startswith("fabric-api"))'
+          echo "${FILES}" | jq -e 'any(startswith("placeholder-api"))'
+          for file in $(echo "${FILES}" | jq -r '.[]'); do
+            test -f "install-modmenu/server/${file}"
+            test -f "install-modmenu/client/${file}"
+          done
+
+      - name: Run install-modrinth-mods against Mod Menu (pre-releases)
+        id: install-modmenu-pre-release
+        uses: ./install-modrinth-mods
+        with:
+          mods: modmenu
+          minecraft-version: "26.4"
+          loader: fabric
+          allow-pre-release: "true"
+          directories: install-modmenu-pre-release
+
+      - name: Check install-modrinth-mods output (pre-releases)
+        env:
+          FILES: ${{ steps.install-modmenu-pre-release.outputs.files }}
+        run: |
+          echo "${FILES}" | jq -e 'any(startswith("modmenu-"))'
+          for file in $(echo "${FILES}" | jq -r '.[]'); do
+            test -f "install-modmenu-pre-release/${file}"
+          done
 
   test-pack-actions:
     name: Pack Actions
@@ -560,7 +578,7 @@ jobs:
         with:
           display: ${{ steps.run-client.outputs.display }}
           xauthority: ${{ steps.run-client.outputs.xauthority }}
-          artifact-name: client-screenshot-${{ matrix.loader }}
+          artifact-name: client-screenshot-${{ matrix.loader }}-${{ matrix.version || 'latest' }}
           add-job-summary: "true"
 
       - name: Check screenshot-mc-client outputs
@@ -666,9 +684,7 @@ jobs:
 
   test-packwiz-mod-update-actions:
     name: Packwiz Update Actions
-    needs:
-      - build
-      - test-setup-packwiz
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
