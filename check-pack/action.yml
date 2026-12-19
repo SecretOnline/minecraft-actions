@@ -1,0 +1,16 @@
+name: Check pack
+description: >-
+  Checks a resource pack or data pack directory for problems that would stop it loading.
+  Every .json and .mcmeta file must parse, and pack.mcmeta must have a description and
+  either a min_format/max_format range or a pack_format. Problems are reported as
+  annotations on the offending files.
+
+inputs:
+  pack-directory:
+    description: Directory containing pack.mcmeta.
+    required: false
+    default: pack
+
+runs:
+  using: node24
+  main: dist/index.js

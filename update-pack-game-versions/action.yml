@@ -1,0 +1,38 @@
+name: Update pack game versions
+description: >-
+  Adds new Minecraft releases to the latest release of a resource pack on Modrinth and
+  CurseForge, for packs that keep working across game versions.
+
+inputs:
+  project-json:
+    description: >-
+      Path to the project.json file with the pack's "name", "modrinth-id" and
+      "curseforge-id".
+    required: false
+    default: project.json
+  modrinth-token:
+    description: Modrinth personal access token with permission to edit versions. Optional in a dry run.
+    required: false
+    default: ""
+  curseforge-token:
+    description: >-
+      CurseForge API token. Optional in a dry run, but without it the dry run can't check
+      that CurseForge has every game version.
+    required: false
+    default: ""
+  dry-run:
+    description: Work out what would change and log it, without changing anything.
+    required: false
+    default: "false"
+
+outputs:
+  added-versions:
+    description: JSON array of the Minecraft versions added, e.g. ["26.4.1"]. Empty array if none.
+  modrinth-version-id:
+    description: ID of the Modrinth version that was checked.
+  curseforge-file-id:
+    description: ID of the matching CurseForge file.
+
+runs:
+  using: node24
+  main: dist/index.js
