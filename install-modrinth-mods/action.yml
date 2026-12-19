@@ -1,0 +1,38 @@
+name: Install Modrinth mods
+description: >-
+  Downloads the newest Modrinth version of each listed mod for a Minecraft version and
+  loader, plus everything those versions list as required dependencies, recursively.
+  A dependency pinned to a specific version uses that version; otherwise the newest
+  matching version is used. Each project is installed once, even if it's listed by slug
+  and depended on by ID. Every file is checked against its SHA-1 from Modrinth.
+
+inputs:
+  mods:
+    description: Modrinth project IDs or slugs, one per line.
+    required: true
+  minecraft-version:
+    description: Minecraft version the mods must support.
+    required: true
+  loader:
+    description: Mod loader the mods must support (e.g. "fabric" or "neoforge").
+    required: true
+  allow-pre-release:
+    description: >-
+      Also consider beta and alpha versions. Applies to dependencies too, except ones
+      pinned to a specific version.
+    required: false
+    default: "false"
+  directories:
+    description: >-
+      Directories to install the jars into, one per line (e.g. a server's and a client's
+      mods directory). Created if missing.
+    required: false
+    default: mods
+
+outputs:
+  files:
+    description: JSON array of the installed file names.
+
+runs:
+  using: node24
+  main: dist/index.js
