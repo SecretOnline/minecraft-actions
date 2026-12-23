@@ -1,0 +1,173 @@
+name: Pack release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Pack version without the leading "v", e.g. 1.2.0
+        required: true
+        type: string
+      game-versions:
+        description: Minecraft versions or ranges, separated by spaces, e.g. `[1.21.9,26.4]` (inclusive), `[26.2,)` (26.2 onwards) or `26.4`.
+        required: true
+        type: string
+      is-release:
+        description: Confirm to release.
+        required: true
+        type: boolean
+      directory:
+        description: Directory containing project.json and CHANGELOG.md.
+        required: false
+        type: string
+        default: "."
+      pack-directory:
+        description: Directory with the pack's contents, relative to `directory`.
+        required: false
+        type: string
+        default: pack
+      file-name:
+        description: File name of the built zip or jar.
+        required: false
+        type: string
+        default: ""
+      check-pack:
+        description: Run check-pack before building.
+        required: false
+        type: boolean
+        default: true
+      loaders:
+        description: Modrinth loaders, separated by spaces.
+        required: false
+        type: string
+        default: minecraft
+      tag-prefix:
+        description: Prefix for the git tag.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      MODRINTH_TOKEN:
+        required: true
+      CURSEFORGE_TOKEN:
+        required: true
+      DISCORD_WEBHOOK_URL:
+        required: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    permissions:
+      contents: read
+    uses: $/.github/workflows/pack-build.yml
+    with:
+      directory: ${{ inputs.directory }}
+      pack-directory: ${{ inputs.pack-directory }}
+      version: ${{ inputs.version }}
+      file-name: ${{ inputs.file-name }}
+      check-pack: ${{ inputs.check-pack }}
+
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HAS_DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL != '' }}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pack
+          path: .
+
+      - name: Parse changelog
+        id: changelog
+        uses: release-flow/keep-a-changelog-action@26bdceef66116579a12f19fdb749a3a83be431fb # v3.2.0
+        with:
+          command: query
+          version: v${{ inputs.version }}
+          changelog: ${{ inputs.directory }}/CHANGELOG.md
+
+      - name: Check GitHub release doesn't exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::GitHub release $TAG already exists"
+            exit 1
+          fi
+
+      - name: Create draft GitHub release
+        id: draft-release
+        if: inputs.is-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
+          FILE_NAME: ${{ needs.build.outputs.file-name }}
+          RELEASE_NOTES: ${{ steps.changelog.outputs.release-notes }}
+          PROJECT_JSON: ${{ inputs.directory }}/project.json
+          VERSION: ${{ inputs.version }}
+        run: |
+          name="$(jq -r '.name' "$PROJECT_JSON") v${VERSION}"
+          printf '%s\n' "$RELEASE_NOTES" > release-notes.md
+          gh release create "$TAG" "$FILE_NAME" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$name" --notes-file release-notes.md
+
+      - name: Publish to Modrinth and CurseForge
+        id: publish
+        uses: $/publish-pack
+        with:
+          file: ${{ needs.build.outputs.file-name }}
+          version: ${{ inputs.version }}
+          game-versions: ${{ inputs.game-versions }}
+          loaders: ${{ inputs.loaders }}
+          project-json: ${{ inputs.directory }}/project.json
+          changelog: ${{ steps.changelog.outputs.release-notes }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          dry-run: ${{ !inputs.is-release }}
+
+      - name: Publish GitHub release
+        if: inputs.is-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      - name: Delete draft GitHub release
+        if: failure() && steps.draft-release.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag-prefix }}v${{ inputs.version }}
+        run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+
+      - name: Read Discord colour
+        id: discord
+        env:
+          PROJECT_JSON: ${{ inputs.directory }}/project.json
+        run: echo "color=$(jq -r '.["discord-color"] // ""' "$PROJECT_JSON")" >> "$GITHUB_OUTPUT"
+
+      - name: Announce on Discord
+        if: env.HAS_DISCORD_WEBHOOK == 'true' || !inputs.is-release
+        uses: $/announce-discord
+        with:
+          webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          username: ${{ steps.publish.outputs.display-name }}
+          avatar-url: ${{ steps.publish.outputs.icon-url }}
+          thumbnail-url: ${{ steps.publish.outputs.icon-url }}
+          color: ${{ steps.discord.outputs.color }}
+          message: ${{ steps.publish.outputs.display-name }} for Minecraft ${{ steps.publish.outputs.game-version-range }} has been released!
+          buttons: Modrinth=${{ steps.publish.outputs.modrinth-version-url }}
+          dry-run: ${{ !inputs.is-release }}
