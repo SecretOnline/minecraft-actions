@@ -39,11 +39,6 @@ function headers(client: ModrinthClient): Record<string, string> {
   return { Authorization: client.token, "User-Agent": client.userAgent };
 }
 
-export async function getAuthenticatedUsername(client: ModrinthClient): Promise<string> {
-  const user = await requestJson<{ username: string }>(`${client.apiBase}/user`, { headers: headers(client) });
-  return user.username;
-}
-
 export async function getProject(client: ModrinthClient, projectId: string): Promise<ModrinthProject> {
   const raw = await requestJson<{ id: string; slug: string; project_type: string; icon_url: string | null }>(
     `${client.apiBase}/project/${encodeURIComponent(projectId)}`,

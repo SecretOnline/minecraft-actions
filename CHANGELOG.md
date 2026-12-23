@@ -16,6 +16,12 @@ The versioning scheme is listed in the README.
 
 ## Unreleased - DATE
 
+## v2.10.1 - 2026-12-23
+
+### Fixed
+
+- `publish-pack` no longer calls the Modrinth user endpoint, which needed a token permission the action doesn't otherwise use.
+
 ## v2.10.0 - 2026-12-20
 
 ### Added

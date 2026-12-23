@@ -31,7 +31,7 @@ inputs:
     required: false
     default: project.json
   modrinth-token:
-    description: Modrinth personal access token with permission to create and edit versions.
+    description: Modrinth personal access token with permission to read, create and edit versions.
     required: true
   curseforge-token:
     description: CurseForge API token from the account's API tokens page.

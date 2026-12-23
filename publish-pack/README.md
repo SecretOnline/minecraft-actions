@@ -53,7 +53,7 @@ CurseForge goes last because its API can't delete files. If step 3 fails, the ac
 | `changelog` | No | | Markdown changelog. |
 | `loaders` | No | `minecraft` | Modrinth loaders, separated by spaces, commas or newlines. |
 | `project-json` | No | `project.json` | Path to the pack's `project.json`. |
-| `modrinth-token` | Yes | | Modrinth token that can create and edit versions. |
+| `modrinth-token` | Yes | | Modrinth token that can read, create and edit versions. |
 | `curseforge-token` | Yes | | CurseForge API token. |
 | `dry-run` | No | `false` | Run the checks without uploading. |
 | `modrinth-api-url` | No | `https://api.modrinth.com/v2` | Set to `https://staging-api.modrinth.com/v2` to test against Modrinth's staging site. |

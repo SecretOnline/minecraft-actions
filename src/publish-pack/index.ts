@@ -11,7 +11,6 @@ import {
 import {
   createVersion,
   deleteVersion,
-  getAuthenticatedUsername,
   getProject,
   listGameVersionTags,
   listOwnProjectVersions,
@@ -88,7 +87,6 @@ async function run(): Promise<void> {
   }
 
   core.startGroup("Checking everything before uploading");
-  core.info(`Modrinth token belongs to ${await getAuthenticatedUsername(modrinth)}`);
   const project = await getProject(modrinth, ids.modrinth);
   const existing = await listOwnProjectVersions(modrinth, project.id);
   const clash = existing.find((existingVersion) => existingVersion.versionNumber === versionNumber);
